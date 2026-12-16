@@ -16,5 +16,10 @@ interface PaymentRepository extends JpaRepository<PaymentEntity, UUID> {
 
   Optional<PaymentEntity> findByIdempotencyKey(String idempotencyKey);
 
+  @Query(
+      value = "select 1 from pg_advisory_xact_lock(hashtextextended(:idempotencyKey, 0))",
+      nativeQuery = true)
+  Integer lockIdempotencyKey(@Param("idempotencyKey") String idempotencyKey);
+
   Optional<PaymentEntity> findByPaymentReference(String paymentReference);
 }
