@@ -1,6 +1,7 @@
 package tech.eyadsharkawy.ledgerlock.payment;
 
 import java.time.Clock;
+import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,7 +30,14 @@ public class PaymentLifecycleService {
   /** Applies and persists one valid lifecycle transition. */
   @Transactional
   public Payment transitionPayment(UUID paymentId, PaymentStatus targetStatus, String reason) {
-    return paymentRepository.transition(paymentId, targetStatus, reason, clock);
+    PaymentEntity entity =
+        paymentRepository
+            .findByIdForUpdate(paymentId)
+            .orElseThrow(() -> new NoSuchElementException("Payment not found: " + paymentId));
+    Payment payment = entity.toDomain(clock);
+    payment.transitionTo(targetStatus, reason);
+    entity.updateFrom(payment);
+    return paymentRepository.save(entity).toDomain(clock);
   }
 
   /** Returns a payment and its complete persisted transition history. */

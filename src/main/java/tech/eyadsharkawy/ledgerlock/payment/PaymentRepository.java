@@ -10,7 +10,6 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import tech.eyadsharkawy.ledgerlock.payment.domain.Payment;
-import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
 
 interface PaymentRepository extends JpaRepository<PaymentEntity, UUID> {
 
@@ -20,17 +19,6 @@ interface PaymentRepository extends JpaRepository<PaymentEntity, UUID> {
 
   default Payment saveNew(Payment payment, Clock clock) {
     return save(PaymentEntity.from(payment)).toDomain(clock);
-  }
-
-  default Payment transition(
-      UUID paymentId, PaymentStatus targetStatus, String reason, Clock clock) {
-    PaymentEntity entity =
-        findByIdForUpdate(paymentId)
-            .orElseThrow(() -> new NoSuchElementException("Payment not found: " + paymentId));
-    Payment payment = entity.toDomain(clock);
-    payment.transitionTo(targetStatus, reason);
-    entity.updateFrom(payment);
-    return save(entity).toDomain(clock);
   }
 
   default Payment find(UUID paymentId, Clock clock) {
