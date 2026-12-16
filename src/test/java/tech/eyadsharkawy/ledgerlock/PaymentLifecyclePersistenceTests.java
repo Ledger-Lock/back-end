@@ -166,6 +166,78 @@ class PaymentLifecyclePersistenceTests {
   }
 
   @Test
+  void persistsUnknownRetriesUntilBillerConfirmsFailure() {
+    Payment payment = createDefaultPayment();
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.FUNDS_HELD, "Funds reserved");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.SENT_TO_BILLER, "Request dispatched");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.UNKNOWN, "Biller timed out");
+
+    Payment unknown = paymentLifecycleService.getPayment(payment.id());
+    assertEquals(PaymentStatus.UNKNOWN, unknown.status());
+    assertEquals(PaymentStatus.UNKNOWN, unknown.stateHistory().getLast().toStatus());
+
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.UNKNOWN, "Biller status still pending");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.FAILED, "Biller confirmed failure");
+
+    Payment resolved = paymentLifecycleService.getPayment(payment.id());
+    assertEquals(PaymentStatus.FAILED, resolved.status());
+    assertEquals(1, resolved.retryCount());
+    assertNull(resolved.nextRetryAt());
+    assertEquals(5, resolved.stateHistory().size());
+    assertEquals(5L, historyCount(payment.id()));
+  }
+
+  @Test
+  void persistsUnknownResolutionToCompleted() {
+    Payment payment = createDefaultPayment();
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.FUNDS_HELD, "Funds reserved");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.SENT_TO_BILLER, "Request dispatched");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.UNKNOWN, "Biller timed out");
+
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.COMPLETED, "Biller confirmed success");
+
+    Payment resolved = paymentLifecycleService.getPayment(payment.id());
+    assertEquals(PaymentStatus.COMPLETED, resolved.status());
+    assertEquals(0, resolved.retryCount());
+    assertNull(resolved.nextRetryAt());
+    assertEquals(PaymentStatus.UNKNOWN, resolved.stateHistory().get(2).toStatus());
+    assertEquals(PaymentStatus.COMPLETED, resolved.stateHistory().getLast().toStatus());
+    assertEquals(4L, historyCount(payment.id()));
+  }
+
+  @Test
+  void doesNotPersistARefundForAnUnknownPayment() {
+    Payment payment = createDefaultPayment();
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.FUNDS_HELD, "Funds reserved");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.SENT_TO_BILLER, "Request dispatched");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.UNKNOWN, "Biller timed out");
+
+    UUID paymentId = payment.id();
+    assertThrows(
+        InvalidPaymentTransitionException.class,
+        () ->
+            paymentLifecycleService.transitionPayment(
+                paymentId, PaymentStatus.REFUNDED, "Do not refund an unresolved payment"));
+
+    Payment unchanged = paymentLifecycleService.getPayment(paymentId);
+    assertEquals(PaymentStatus.UNKNOWN, unchanged.status());
+    assertNotNull(unchanged.nextRetryAt());
+    assertEquals(3L, historyCount(paymentId));
+  }
+
+  @Test
   void serializesConcurrentTransitionsWithPessimisticLock() throws Exception {
     Payment payment = createDefaultPayment();
     paymentLifecycleService.transitionPayment(
