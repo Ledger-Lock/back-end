@@ -119,6 +119,13 @@ class PaymentEntity {
     return payment;
   }
 
+  boolean matchesRequest(Payment candidate) {
+    return idempotencyKey.equals(candidate.idempotencyKey())
+        && billAmount.compareTo(candidate.billAmount()) == 0
+        && serviceFee.compareTo(candidate.serviceFee()) == 0
+        && agentCommission.compareTo(candidate.agentCommission()) == 0;
+  }
+
   void updateFrom(Payment payment, Clock clock) {
     if (!id.equals(payment.id())
         || !paymentReference.equals(payment.paymentReference())
