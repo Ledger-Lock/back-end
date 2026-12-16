@@ -10,3 +10,19 @@ ledgerlock:
       - 1m
       - 5m
       - 15m
+  mock:
+    enabled: ${MOCK_BILLERS:false}
+    topup-callback-delay-ms: 300
+  billers:
+    timeout: ${BILLER_TIMEOUT:10s}
+    electroco:
+      base-url: ${ELECTROCO_URL:http://localhost:8080/mock/electroco}
+      version: ${ELECTROCO_VERSION:v1}
+      hmac-key: ${ELECTROCO_HMAC_KEY:}
+    aquaco:
+      base-url: ${AQUACO_URL:http://localhost:8080/mock/aquaco}
+    topupnet:
+      base-url: ${TOPUPNET_URL:http://localhost:8080/mock/topupnet}
+      callback-url: ${TOPUPNET_CALLBACK_URL:http://localhost:8080/api/v1/callbacks/topupnet}
+    netco:
+      outbox-dir: ${NETCO_OUTBOX:netco-outbox}
