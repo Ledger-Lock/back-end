@@ -208,9 +208,9 @@ class FeeCalculatorTest {
         NullPointerException.class,
         () -> new FeeBreakdown(null, BigDecimal.ONE, BigDecimal.ZERO, false));
 
+    Instant endAfterStart = NOW.plusSeconds(60);
     Instant endBeforeStart = NOW.minusSeconds(1);
-    assertThrows(
-        IllegalArgumentException.class, () -> new Promotion(" ", NOW, NOW.plusSeconds(60)));
+    assertThrows(IllegalArgumentException.class, () -> new Promotion(" ", NOW, endAfterStart));
     assertThrows(IllegalArgumentException.class, () -> new Promotion("ELEC-01", NOW, NOW));
     assertThrows(
         IllegalArgumentException.class, () -> new Promotion("ELEC-01", NOW, endBeforeStart));
@@ -218,6 +218,7 @@ class FeeCalculatorTest {
     BigDecimal two = new BigDecimal("2.00");
     BigDecimal one = new BigDecimal("1.00");
     BigDecimal overOne = new BigDecimal("1.50");
+    BigDecimal mobileRate = new BigDecimal("0.015");
     assertThrows(IllegalArgumentException.class, () -> new FixedFeeStrategy(BigDecimal.ZERO));
     assertThrows(
         IllegalArgumentException.class,
@@ -226,29 +227,29 @@ class FeeCalculatorTest {
         IllegalArgumentException.class, () -> new PercentageWithMinimumFeeStrategy(overOne, one));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new PercentageWithMinimumFeeStrategy(new BigDecimal("0.015"), BigDecimal.ZERO));
+        () -> new PercentageWithMinimumFeeStrategy(mobileRate, BigDecimal.ZERO));
     assertThrows(
         IllegalArgumentException.class,
         () -> new TieredInternetFeeStrategy(BigDecimal.ZERO, one, two));
     assertThrows(
         IllegalArgumentException.class, () -> new TieredInternetFeeStrategy(two, two, one));
 
-    FeeProperties.Mobile validMobile =
-        new FeeProperties.Mobile(new BigDecimal("0.015"), new BigDecimal("1.00"));
+    FeeProperties.Mobile validMobile = new FeeProperties.Mobile(mobileRate, new BigDecimal("1.00"));
     FeeProperties.Internet validInternet =
         new FeeProperties.Internet(new BigDecimal("100.00"), two, new BigDecimal("4.00"));
     FeeProperties propsWithNullPromotions =
         new FeeProperties(two, AGENT_COMMISSION_RATE, validMobile, validInternet, null);
     assertTrue(propsWithNullPromotions.promotions().isEmpty());
 
+    List<FeeProperties.PromotionProperties> emptyPromos = List.of();
     assertThrows(
         IllegalArgumentException.class,
-        () -> new FeeProperties(two, BigDecimal.ZERO, validMobile, validInternet, List.of()));
+        () -> new FeeProperties(two, BigDecimal.ZERO, validMobile, validInternet, emptyPromos));
     assertThrows(IllegalArgumentException.class, () -> new FeeProperties.Mobile(overOne, one));
     assertThrows(IllegalArgumentException.class, () -> new FeeProperties.Internet(two, two, one));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new FeeProperties.PromotionProperties(" ", NOW, NOW.plusSeconds(60)));
+        () -> new FeeProperties.PromotionProperties(" ", NOW, endAfterStart));
   }
 
   private static void assertBreakdown(

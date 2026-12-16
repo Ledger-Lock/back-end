@@ -3,7 +3,7 @@ package tech.eyadsharkawy.ledgerlock.fees;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,7 +36,7 @@ public final class FeeCalculator {
     }
     this.agentCommissionRate = agentCommissionRate;
     this.clock = Objects.requireNonNull(clock, "clock must not be null");
-    Map<ServiceCategory, FeeStrategy> strategyByCategory = new HashMap<>();
+    Map<ServiceCategory, FeeStrategy> strategyByCategory = new EnumMap<>(ServiceCategory.class);
     for (FeeStrategy strategy : strategies) {
       for (ServiceCategory category : strategy.supportedCategories()) {
         if (strategyByCategory.putIfAbsent(category, strategy) != null) {
