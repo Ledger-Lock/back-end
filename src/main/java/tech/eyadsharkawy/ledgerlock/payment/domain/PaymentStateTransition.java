@@ -7,6 +7,7 @@ import java.util.Objects;
 public record PaymentStateTransition(
     PaymentStatus fromStatus, PaymentStatus toStatus, String reason, Instant transitionedAt) {
 
+  /** Validates the immutable transition record against domain invariants. */
   public PaymentStateTransition {
     Objects.requireNonNull(fromStatus, "fromStatus must not be null");
     Objects.requireNonNull(toStatus, "toStatus must not be null");
