@@ -6,6 +6,7 @@ erDiagram
     WALLETS ||--o{ LEDGER_ENTRIES: "records immutable movements"
     USERS ||--o{ PAYMENTS: "pays / initiates"
     BILLERS ||--o{ BILLER_SERVICES: "exposes"
+    BILLER_SERVICES ||--o{ BILLER_INPUT_FIELDS: "requires"
     BILLER_SERVICES ||--o{ PAYMENTS: "paid under"
     BILLER_SERVICES ||--o{ FEE_RULES: "governed by"
     BILLERS ||--o{ PROMOTIONS: "runs"
@@ -53,20 +54,30 @@ erDiagram
         uuid id PK
         varchar code UK "ELECTROCO | AQUACO | TOPUPNET | NETCO"
         varchar name
-        varchar protocol "REST_JSON | SOAP_XML | ASYNC_REST"
+        varchar protocol "REST_JSON | SOAP_XML | ASYNC_REST | BATCH_CSV"
         boolean active
+        timestamptz created_at
         timestamptz updated_at
     }
 
     BILLER_SERVICES {
         uuid id PK
         uuid biller_id FK
-        varchar service_code UK
+        varchar service_code
+        varchar name
         varchar category "ELECTRICITY | WATER | MOBILE_TOPUP | INTERNET"
         numeric min_amount "NUMERIC(19,2)"
         numeric max_amount "NUMERIC(19,2)"
-        jsonb input_schema "Required fields & validation regex"
         boolean active
+    }
+
+    BILLER_INPUT_FIELDS {
+        uuid id PK
+        uuid service_id FK
+        varchar name
+        varchar label
+        varchar pattern
+        boolean required
     }
 
     FEE_RULES {
@@ -150,5 +161,28 @@ erDiagram
         int discrepancy_count
         jsonb discrepancies
         timestamptz created_at
+    }
+
+    BILLER_CALLBACKS {
+        uuid id PK
+        varchar biller_code
+        varchar reference
+        varchar status
+        varchar payload
+        varchar dedupe_key UK
+        boolean is_duplicate
+        timestamptz received_at
+    }
+
+    NETCO_BATCH_ITEMS {
+        uuid id PK
+        varchar reference UK
+        varchar account_number
+        numeric amount "NUMERIC(19,2)"
+        varchar status "QUEUED | SENT | PAID | FAILED"
+        varchar batch_file
+        varchar error_code
+        timestamptz created_at
+        timestamptz updated_at
     }
 ```
