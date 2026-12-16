@@ -1,18 +1,21 @@
 package tech.eyadsharkawy.ledgerlock.payment;
 
 import java.math.BigDecimal;
+import java.sql.PreparedStatement;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.NoSuchElementException;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tech.eyadsharkawy.ledgerlock.payment.domain.IdempotencyKeyConflictException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.Payment;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentAmounts;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
@@ -26,12 +29,17 @@ public class PaymentLifecycleService {
   private static final String PAYMENT_NOT_FOUND_PREFIX = "Payment not found: ";
 
   private final PaymentRepository paymentRepository;
+  private final JdbcTemplate jdbcTemplate;
   private final PaymentLifecycleProperties properties;
   private final Clock clock;
 
   PaymentLifecycleService(
-      PaymentRepository paymentRepository, PaymentLifecycleProperties properties, Clock clock) {
+      PaymentRepository paymentRepository,
+      PaymentLifecycleProperties properties,
+      Clock clock,
+      JdbcTemplate jdbcTemplate) {
     this.paymentRepository = paymentRepository;
+    this.jdbcTemplate = jdbcTemplate;
     this.properties = properties;
     this.clock = clock;
   }
@@ -47,27 +55,7 @@ public class PaymentLifecycleService {
       BigDecimal billAmount,
       BigDecimal serviceFee,
       BigDecimal agentCommission) {
-    Objects.requireNonNull(idempotencyKey, "idempotencyKey must not be null");
-    if (idempotencyKey.isBlank()) {
-      throw new IllegalArgumentException("idempotencyKey must not be blank");
-    }
-
-    Optional<PaymentEntity> existing = paymentRepository.findByIdempotencyKey(idempotencyKey);
-    if (existing.isPresent()) {
-      PaymentEntity existingEntity = existing.get();
-      return withPaymentReferenceMdc(
-          existingEntity.paymentReference(),
-          () -> {
-            Payment payment = existingEntity.toDomain(clock);
-            log.info(
-                "Returning idempotent payment {} in status {}",
-                payment.paymentReference(),
-                payment.status());
-            return payment;
-          });
-    }
-
-    Payment payment =
+    Payment candidate =
         new Payment(
             UUID.randomUUID(),
             paymentReference,
@@ -75,13 +63,43 @@ public class PaymentLifecycleService {
             new PaymentAmounts(billAmount, serviceFee, agentCommission),
             clock);
     return withPaymentReferenceMdc(
-        payment.paymentReference(),
+        candidate.paymentReference(),
         () -> {
+          lockIdempotencyKey(candidate.idempotencyKey());
+          Optional<PaymentEntity> existing =
+              paymentRepository.findByIdempotencyKey(candidate.idempotencyKey());
+          if (existing.isPresent()) {
+            PaymentEntity existingEntity = existing.get();
+            if (!existingEntity.matchesRequest(candidate)) {
+              throw new IdempotencyKeyConflictException();
+            }
+            Payment payment = existingEntity.toDomain(clock);
+            log.info(
+                "Returning idempotent payment {} in status {}",
+                payment.paymentReference(),
+                payment.status());
+            return payment;
+          }
+
           Payment saved =
-              paymentRepository.save(PaymentEntity.from(payment, clock)).toDomain(clock);
+              paymentRepository.save(PaymentEntity.from(candidate, clock)).toDomain(clock);
           log.info("Created payment {} in status {}", saved.paymentReference(), saved.status());
           return saved;
         });
+  }
+
+  private void lockIdempotencyKey(String idempotencyKey) {
+    jdbcTemplate.execute(
+        (ConnectionCallback<Void>)
+            connection -> {
+              try (PreparedStatement statement =
+                  connection.prepareStatement(
+                      "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))")) {
+                statement.setString(1, idempotencyKey);
+                statement.execute();
+              }
+              return null;
+            });
   }
 
   /** Applies and persists one valid lifecycle transition under a pessimistic row lock. */

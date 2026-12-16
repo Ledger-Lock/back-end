@@ -4,8 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
@@ -20,6 +22,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentLifecycleService;
+import tech.eyadsharkawy.ledgerlock.payment.domain.IdempotencyKeyConflictException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.InvalidPaymentTransitionException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.Payment;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
@@ -61,18 +64,89 @@ class PaymentLifecyclePersistenceTests {
   }
 
   @Test
-  void returnsExistingPaymentWhenIdempotencyKeyIsReused() {
+  void returnsExistingPaymentWhenIdempotencyKeyIsReusedForIdenticalRequest() {
     String key = idempotencyKey();
+    String paymentReference = reference();
+    BigDecimal billAmount = new BigDecimal("100.00");
+    BigDecimal serviceFee = new BigDecimal("2.50");
+    BigDecimal agentCommission = BigDecimal.ONE;
     Payment first =
         paymentLifecycleService.createPayment(
-            reference(), key, new BigDecimal("100.00"), new BigDecimal("2.50"), BigDecimal.ZERO);
+            paymentReference, key, billAmount, serviceFee, agentCommission);
+
     Payment duplicate =
         paymentLifecycleService.createPayment(
-            reference(), key, new BigDecimal("999.00"), new BigDecimal("5.00"), BigDecimal.ONE);
+            paymentReference, key, billAmount, serviceFee, agentCommission);
 
     assertEquals(first.id(), duplicate.id());
     assertEquals(first.paymentReference(), duplicate.paymentReference());
-    assertEquals(new BigDecimal("102.50"), duplicate.totalAmount());
+    assertEquals(first.totalAmount(), duplicate.totalAmount());
+    assertEquals(1L, paymentCountByIdempotencyKey(key));
+  }
+
+  @Test
+  void rejectsDifferentPaymentDataWhenAnIdempotencyKeyIsReused() {
+    String key = idempotencyKey();
+    String paymentReference = reference();
+    BigDecimal billAmount = new BigDecimal("100.00");
+    BigDecimal serviceFee = new BigDecimal("2.50");
+    BigDecimal agentCommission = BigDecimal.ONE;
+    paymentLifecycleService.createPayment(
+        paymentReference, key, billAmount, serviceFee, agentCommission);
+
+    assertThrows(
+        IdempotencyKeyConflictException.class,
+        () ->
+            paymentLifecycleService.createPayment(
+                paymentReference, key, new BigDecimal("999.00"), serviceFee, agentCommission));
+    assertThrows(
+        IdempotencyKeyConflictException.class,
+        () ->
+            paymentLifecycleService.createPayment(
+                paymentReference, key, billAmount, serviceFee, BigDecimal.ZERO));
+    assertThrows(
+        IdempotencyKeyConflictException.class,
+        () ->
+            paymentLifecycleService.createPayment(
+                reference(), key, billAmount, serviceFee, agentCommission));
+    assertEquals(1L, paymentCountByIdempotencyKey(key));
+  }
+
+  @Test
+  void serializesConcurrentIdenticalPaymentRequests() throws Exception {
+    int requestCount = 8;
+    String paymentReference = reference();
+    String key = idempotencyKey();
+    BigDecimal billAmount = new BigDecimal("100.00");
+    BigDecimal serviceFee = new BigDecimal("2.50");
+    BigDecimal agentCommission = BigDecimal.ONE;
+    CountDownLatch ready = new CountDownLatch(requestCount);
+    CountDownLatch startGate = new CountDownLatch(1);
+    List<Future<Payment>> requests = new ArrayList<>();
+
+    try (ExecutorService executor = Executors.newFixedThreadPool(requestCount)) {
+      for (int index = 0; index < requestCount; index++) {
+        requests.add(
+            executor.submit(
+                () -> {
+                  ready.countDown();
+                  if (!startGate.await(10, TimeUnit.SECONDS)) {
+                    throw new AssertionError("Concurrent requests did not start in time");
+                  }
+                  return paymentLifecycleService.createPayment(
+                      paymentReference, key, billAmount, serviceFee, agentCommission);
+                }));
+      }
+      assertTrue(ready.await(10, TimeUnit.SECONDS));
+      startGate.countDown();
+      UUID paymentId = requests.getFirst().get(20, TimeUnit.SECONDS).id();
+
+      for (Future<Payment> request : requests) {
+        assertEquals(paymentId, request.get(20, TimeUnit.SECONDS).id());
+      }
+    }
+
+    assertEquals(1L, paymentCountByIdempotencyKey(key));
   }
 
   @Test
@@ -224,6 +298,13 @@ class PaymentLifecyclePersistenceTests {
         new BigDecimal("100.00"),
         new BigDecimal("2.50"),
         BigDecimal.ZERO);
+  }
+
+  private long paymentCountByIdempotencyKey(String idempotencyKey) {
+    Long count =
+        jdbcTemplate.queryForObject(
+            "select count(*) from payments where idempotency_key = ?", Long.class, idempotencyKey);
+    return count == null ? 0 : count;
   }
 
   private long historyCount(UUID paymentId) {

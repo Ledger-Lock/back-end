@@ -20,7 +20,9 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
+import tech.eyadsharkawy.ledgerlock.payment.domain.IdempotencyKeyConflictException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.InvalidPaymentTransitionException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.Payment;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentAmounts;
@@ -141,7 +143,7 @@ class PaymentEntityAndConfigTest {
             3,
             List.of(Duration.ofMinutes(1), Duration.ofMinutes(5), Duration.ofMinutes(15)));
     PaymentLifecycleService service =
-        new PaymentLifecycleService(repository, properties, FIXED_CLOCK);
+        new PaymentLifecycleService(repository, properties, FIXED_CLOCK, mock(JdbcTemplate.class));
 
     assertThrows(
         NullPointerException.class,
@@ -158,12 +160,22 @@ class PaymentEntityAndConfigTest {
 
     Payment idempotentResult =
         service.createPayment(
-            "LL-IGNORED",
+            existing.paymentReference(),
             existing.idempotencyKey(),
-            BigDecimal.TEN,
-            BigDecimal.ONE,
-            BigDecimal.ZERO);
+            existing.billAmount(),
+            existing.serviceFee(),
+            existing.agentCommission());
     assertEquals(existing.id(), idempotentResult.id());
+
+    assertThrows(
+        IdempotencyKeyConflictException.class,
+        () ->
+            service.createPayment(
+                "LL-DIFFERENT",
+                existing.idempotencyKey(),
+                existing.billAmount(),
+                existing.serviceFee(),
+                existing.agentCommission()));
     verify(repository, never()).save(any());
 
     UUID unknownId = UUID.randomUUID();

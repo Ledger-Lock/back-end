@@ -17,10 +17,13 @@ sequenceDiagram
 
     Caller ->> Ctrl: POST /api/v1/payments<br/>(Idempotency-Key, billerCode, customerRef, billAmount)
     Ctrl ->> PaySvc: initiatePayment(command, actorId)
-    PaySvc ->> PaySvc: Check idempotencyKey in payments table
+    PaySvc ->> PaySvc: Acquire transaction-scoped lock for idempotencyKey
+    PaySvc ->> PaySvc: Load payment and compare request data
 
-    alt Idempotency-Key already exists
+    alt Existing key and identical request
         PaySvc -->> Ctrl: Return stored original PaymentResponse (200 OK)
+    else Existing key and different request
+        PaySvc -->> Ctrl: 409 Conflict (idempotency key already used)
     else New Idempotency-Key
         PaySvc ->> Fraud: evaluate(user, billAmount, dailyPaidTotal, recentCount)
         alt Fraud Rule Violated (Blocked / Velocity / Single or Daily Limit)
