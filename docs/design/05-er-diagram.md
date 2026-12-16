@@ -117,6 +117,7 @@ erDiagram
         varchar to_status
         varchar reason
         timestamptz transitioned_at
+        int sequence_number "monotonic per payment"
     }
 
     NOTIFICATIONS {

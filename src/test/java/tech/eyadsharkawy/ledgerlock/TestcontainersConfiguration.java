@@ -1,5 +1,6 @@
 package tech.eyadsharkawy.ledgerlock;
 
+import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
@@ -20,5 +21,14 @@ class TestcontainersConfiguration {
   @ServiceConnection
   PostgreSQLContainer postgresContainer() {
     return new PostgreSQLContainer(DockerImageName.parse("postgres:latest"));
+  }
+
+  public static class TestLedgerLockApplication {
+
+    public static void main(String[] args) {
+      SpringApplication.from(LedgerLockApplication::main)
+          .with(TestcontainersConfiguration.class)
+          .run(args);
+    }
   }
 }
