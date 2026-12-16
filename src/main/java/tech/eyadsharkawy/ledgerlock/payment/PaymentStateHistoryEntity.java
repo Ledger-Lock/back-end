@@ -11,10 +11,12 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.Immutable;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStateTransition;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
 
 @Entity
+@Immutable
 @Table(name = "payment_state_history")
 class PaymentStateHistoryEntity {
 
