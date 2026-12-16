@@ -13,6 +13,8 @@ import tech.eyadsharkawy.ledgerlock.integration.BillerTimeoutException;
 /** Transport-error translation helpers shared by HTTP-based biller adapters. */
 public final class BillerHttp {
 
+  private static final String HTTP_ERROR_PREFIX = "HTTP_";
+
   private BillerHttp() {}
 
   /**
@@ -46,10 +48,10 @@ public final class BillerHttp {
     int status = ex.getStatusCode().value();
     if (ex.getStatusCode().is4xxClientError()) {
       return BillerPaymentResult.refused(
-          reference, "HTTP_" + status, "The biller rejected the request");
+          reference, HTTP_ERROR_PREFIX + status, "The biller rejected the request");
     }
     return BillerPaymentResult.unknown(
-        reference, "HTTP_" + status, "The biller failed to answer correctly");
+        reference, HTTP_ERROR_PREFIX + status, "The biller failed to answer correctly");
   }
 
   /** Maps HTTP error responses during inquiry to explicit rejections or transport failures. */
@@ -60,7 +62,8 @@ public final class BillerHttp {
       return new BillerRejectedException("BILL_NOT_FOUND", "No bill found for this input");
     }
     if (ex.getStatusCode().is4xxClientError()) {
-      return new BillerRejectedException("HTTP_" + status, "The biller rejected the inquiry");
+      return new BillerRejectedException(
+          HTTP_ERROR_PREFIX + status, "The biller rejected the inquiry");
     }
     return new BillerCommunicationException("Biller " + billerCode + " failed with HTTP " + status);
   }

@@ -148,21 +148,18 @@ public class NetCoBatchService {
 
     for (String raw : csv.split("\\R")) {
       String line = raw.trim();
-      if (line.isEmpty()) {
-        continue;
-      }
-      List<String> columns = Csv.parseLine(line);
-      if (firstRow) {
+      if (!line.isEmpty()) {
+        List<String> columns = Csv.parseLine(line);
+        boolean isHeaderRow = firstRow && "reference".equalsIgnoreCase(columns.getFirst());
         firstRow = false;
-        if ("reference".equalsIgnoreCase(columns.getFirst())) {
-          continue;
+        if (!isHeaderRow) {
+          switch (processColumns(columns)) {
+            case UPDATED -> updated++;
+            case IGNORED -> ignored++;
+            case UNMATCHED -> unmatched++;
+            default -> invalid++;
+          }
         }
-      }
-      switch (processColumns(columns)) {
-        case UPDATED -> updated++;
-        case IGNORED -> ignored++;
-        case UNMATCHED -> unmatched++;
-        default -> invalid++;
       }
     }
     return new ResultSummary(updated, ignored, unmatched, invalid);

@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import tech.eyadsharkawy.ledgerlock.integration.BillerCommunicationException;
 import tech.eyadsharkawy.ledgerlock.integration.BillerContract.BillerPaymentRequest;
 import tech.eyadsharkawy.ledgerlock.integration.BillerContract.BillerPaymentResult;
 import tech.eyadsharkawy.ledgerlock.integration.BillerContract.InquiryResult;
@@ -62,15 +63,17 @@ class ElectroCoV2Protocol implements ElectroCoProtocol {
     String body = json(new InquiryReq(meterNumber));
     String ts = timestamp();
     InquiryResp resp =
-        client
-            .post()
-            .uri("/v2/inquiry")
-            .contentType(MediaType.APPLICATION_JSON)
-            .header(HEADER_TIMESTAMP, ts)
-            .header(HEADER_SIGNATURE, HmacSigner.sign(hmacKey, ts + "." + body))
-            .body(body)
-            .retrieve()
-            .body(InquiryResp.class);
+        requireBody(
+            client
+                .post()
+                .uri("/v2/inquiry")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header(HEADER_TIMESTAMP, ts)
+                .header(HEADER_SIGNATURE, HmacSigner.sign(hmacKey, ts + "." + body))
+                .body(body)
+                .retrieve()
+                .body(InquiryResp.class),
+            "inquiry");
     return new InquiryResult(
         ElectroCoAdapter.CODE,
         resp.billId(),
@@ -89,15 +92,17 @@ class ElectroCoV2Protocol implements ElectroCoProtocol {
                 BillerMoney.toPiasters(request.amount())));
     String ts = timestamp();
     PayResp resp =
-        client
-            .post()
-            .uri("/v2/payments")
-            .contentType(MediaType.APPLICATION_JSON)
-            .header(HEADER_TIMESTAMP, ts)
-            .header(HEADER_SIGNATURE, HmacSigner.sign(hmacKey, ts + "." + body))
-            .body(body)
-            .retrieve()
-            .body(PayResp.class);
+        requireBody(
+            client
+                .post()
+                .uri("/v2/payments")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header(HEADER_TIMESTAMP, ts)
+                .header(HEADER_SIGNATURE, HmacSigner.sign(hmacKey, ts + "." + body))
+                .body(body)
+                .retrieve()
+                .body(PayResp.class),
+            "payment");
     return toResult(request.reference(), resp);
   }
 
@@ -106,14 +111,24 @@ class ElectroCoV2Protocol implements ElectroCoProtocol {
     String path = "/v2/payments/" + reference;
     String ts = timestamp();
     PayResp resp =
-        client
-            .get()
-            .uri(path)
-            .header(HEADER_TIMESTAMP, ts)
-            .header(HEADER_SIGNATURE, HmacSigner.sign(hmacKey, ts + "." + path))
-            .retrieve()
-            .body(PayResp.class);
+        requireBody(
+            client
+                .get()
+                .uri(path)
+                .header(HEADER_TIMESTAMP, ts)
+                .header(HEADER_SIGNATURE, HmacSigner.sign(hmacKey, ts + "." + path))
+                .retrieve()
+                .body(PayResp.class),
+            "status query");
     return toResult(reference, resp);
+  }
+
+  private static <T> T requireBody(T body, String operation) {
+    if (body == null) {
+      throw new BillerCommunicationException(
+          "ElectroCo returned an empty " + operation + " response");
+    }
+    return body;
   }
 
   private static BillerPaymentResult toResult(String reference, PayResp resp) {

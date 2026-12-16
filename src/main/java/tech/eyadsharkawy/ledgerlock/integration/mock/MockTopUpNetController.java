@@ -57,14 +57,14 @@ class MockTopUpNetController {
           .body(Map.of(KEY_STATUS, "accepted", KEY_TOPUP_ID, existing.get(KEY_TOPUP_ID)));
     }
 
-    Behavior behavior = control.apply(CODE);
-    String callbackUrl = (String) body.get("callback_url");
+    final Behavior behavior = control.apply(CODE);
     String topupId = "TU-" + ids.incrementAndGet();
     Map<String, Object> state = new ConcurrentHashMap<>();
     state.put(KEY_TOPUP_ID, topupId);
     state.put(KEY_STATUS, "pending");
     topups.put(reference, state);
 
+    String callbackUrl = (String) body.get("callback_url");
     scheduler.schedule(
         () -> dispatchCallback(behavior, reference, callbackUrl, topupId, state),
         callbackDelayMs,

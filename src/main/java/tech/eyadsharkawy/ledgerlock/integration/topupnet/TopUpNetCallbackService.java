@@ -71,7 +71,7 @@ public class TopUpNetCallbackService {
               key,
               false,
               clock));
-    } catch (DataIntegrityViolationException race) {
+    } catch (DataIntegrityViolationException _) {
       return duplicate(callback, payload);
     }
     publisher.publishEvent(

@@ -40,52 +40,62 @@ class MockAquaCoController {
     Document doc = SoapXml.parse(xml);
 
     if (SoapXml.has(doc, "BillInquiryRequest")) {
-      control.apply(CODE);
-      String cust = SoapXml.text(doc, "CustNo");
-      if (cust == null || cust.endsWith("0000")) {
-        return fault("AQ-101", "Customer not found");
-      }
-      return ok(
-          envelope(
-              "<aq:BillInquiryResponse>"
-                  + el("CustNo", cust)
-                  + el("CustName", "Ahmed Ali")
-                  + el("AmountDue", "120.50")
-                  + el("BillNo", "AQ-" + cust)
-                  + "</aq:BillInquiryResponse>"));
+      return handleBillInquiry(doc);
     }
-
     if (SoapXml.has(doc, "PaymentRequest")) {
-      Behavior behavior = control.apply(CODE);
-      if (behavior.refuse()) {
-        String code = behavior.errorCode() != null ? behavior.errorCode() : "AQ-103";
-        return fault(code, "Payment refused");
-      }
-      BigDecimal amount = new BigDecimal(SoapXml.text(doc, "Amount"));
-      if (amount.compareTo(BILL) > 0) {
-        return fault("AQ-102", "Amount exceeds bill");
-      }
-      String id =
-          payments.computeIfAbsent(
-              SoapXml.text(doc, "TxnRef"), ignored -> "AQ-TX-" + txn.incrementAndGet());
-      return ok(
-          envelope(
-              "<aq:PaymentResponse>"
-                  + el("ResultCode", "00")
-                  + el("AquaTxnId", id)
-                  + "</aq:PaymentResponse>"));
+      return handlePayment(doc);
     }
-
     if (SoapXml.has(doc, "PaymentStatusRequest")) {
-      String id = payments.get(SoapXml.text(doc, "TxnRef"));
-      return ok(
-          envelope(
-              "<aq:PaymentStatusResponse>"
-                  + el("ResultCode", id != null ? "00" : "NF")
-                  + (id != null ? el("AquaTxnId", id) : "")
-                  + "</aq:PaymentStatusResponse>"));
+      return handlePaymentStatus(doc);
     }
     return fault("AQ-400", "Unknown operation");
+  }
+
+  private ResponseEntity<String> handleBillInquiry(Document doc) {
+    control.apply(CODE);
+    String cust = SoapXml.text(doc, "CustNo");
+    if (cust == null || cust.endsWith("0000")) {
+      return fault("AQ-101", "Customer not found");
+    }
+    return ok(
+        envelope(
+            "<aq:BillInquiryResponse>"
+                + el("CustNo", cust)
+                + el("CustName", "Ahmed Ali")
+                + el("AmountDue", "120.50")
+                + el("BillNo", "AQ-" + cust)
+                + "</aq:BillInquiryResponse>"));
+  }
+
+  private ResponseEntity<String> handlePayment(Document doc) {
+    Behavior behavior = control.apply(CODE);
+    if (behavior.refuse()) {
+      String code = behavior.errorCode() != null ? behavior.errorCode() : "AQ-103";
+      return fault(code, "Payment refused");
+    }
+    BigDecimal amount = new BigDecimal(SoapXml.text(doc, "Amount"));
+    if (amount.compareTo(BILL) > 0) {
+      return fault("AQ-102", "Amount exceeds bill");
+    }
+    String id =
+        payments.computeIfAbsent(
+            SoapXml.text(doc, "TxnRef"), ignored -> "AQ-TX-" + txn.incrementAndGet());
+    return ok(
+        envelope(
+            "<aq:PaymentResponse>"
+                + el("ResultCode", "00")
+                + el("AquaTxnId", id)
+                + "</aq:PaymentResponse>"));
+  }
+
+  private ResponseEntity<String> handlePaymentStatus(Document doc) {
+    String id = payments.get(SoapXml.text(doc, "TxnRef"));
+    return ok(
+        envelope(
+            "<aq:PaymentStatusResponse>"
+                + el("ResultCode", id != null ? "00" : "NF")
+                + (id != null ? el("AquaTxnId", id) : "")
+                + "</aq:PaymentStatusResponse>"));
   }
 
   private static ResponseEntity<String> ok(String body) {

@@ -39,7 +39,7 @@ public class MockBillerControl {
     if (behavior.delayMs() > 0) {
       try {
         Thread.sleep(behavior.delayMs());
-      } catch (InterruptedException ex) {
+      } catch (InterruptedException _) {
         Thread.currentThread().interrupt();
       }
     }

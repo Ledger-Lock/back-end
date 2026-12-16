@@ -21,13 +21,16 @@ final class Csv {
     List<String> out = new ArrayList<>();
     StringBuilder current = new StringBuilder();
     boolean quoted = false;
-    for (int index = 0; index < line.length(); index++) {
+    int index = 0;
+    while (index < line.length()) {
       char ch = line.charAt(index);
       if (quoted) {
         if (ch == '"' && index + 1 < line.length() && line.charAt(index + 1) == '"') {
           current.append('"');
-          index++;
-        } else if (ch == '"') {
+          index += 2;
+          continue;
+        }
+        if (ch == '"') {
           quoted = false;
         } else {
           current.append(ch);
@@ -40,6 +43,7 @@ final class Csv {
       } else {
         current.append(ch);
       }
+      index++;
     }
     out.add(current.toString().trim());
     return out;

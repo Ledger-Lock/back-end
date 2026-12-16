@@ -55,8 +55,10 @@ class NetCoBatchTest {
     var file = batches.generateBatchFile();
     assertThat(file.count()).isGreaterThanOrEqualTo(2);
     String content = Files.readString(Path.of(file.path()));
-    assertThat(content).startsWith("reference,account_number,amount");
-    assertThat(content).contains(paid + ",99887766,150.00").contains(failed + ",99887766,250.00");
+    assertThat(content)
+        .startsWith("reference,account_number,amount")
+        .contains(paid + ",99887766,150.00")
+        .contains(failed + ",99887766,250.00");
     assertThat(content.split(paid, -1)).hasSize(2);
 
     var summary =

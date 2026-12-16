@@ -25,6 +25,7 @@ import tech.eyadsharkawy.ledgerlock.integration.http.BillerMoney;
 class AquaCoAdapter implements BillerAdapter {
 
   private static final String CODE = "AQUACO";
+  private static final String TAG_FAULT = "Fault";
   private static final String TAG_RESULT_CODE = "ResultCode";
   private static final String TAG_AQUA_TXN_ID = "AquaTxnId";
   private static final String TAG_FAULT_CODE = "faultcode";
@@ -67,7 +68,7 @@ class AquaCoAdapter implements BillerAdapter {
                     + el("CustNo", request.fields().get("customerNumber"))
                     + el("Amount", BillerMoney.plain(request.amount()))
                     + "</aq:PaymentRequest>"));
-    if (SoapXml.has(doc, "Fault")) {
+    if (SoapXml.has(doc, TAG_FAULT)) {
       String code = SoapXml.text(doc, TAG_FAULT_CODE);
       String message = AquaCoErrors.friendly(code, SoapXml.text(doc, "faultstring"));
       return AquaCoErrors.isServerSide(code)
@@ -91,7 +92,7 @@ class AquaCoAdapter implements BillerAdapter {
                 "<aq:PaymentStatusRequest>"
                     + el("TxnRef", reference)
                     + "</aq:PaymentStatusRequest>"));
-    if (SoapXml.has(doc, "Fault")) {
+    if (SoapXml.has(doc, TAG_FAULT)) {
       return BillerPaymentResult.unknown(
           reference, SoapXml.text(doc, TAG_FAULT_CODE), "Could not read the payment status");
     }
@@ -108,7 +109,7 @@ class AquaCoAdapter implements BillerAdapter {
   }
 
   private void failOnFault(Document doc) {
-    if (SoapXml.has(doc, "Fault")) {
+    if (SoapXml.has(doc, TAG_FAULT)) {
       String code = SoapXml.text(doc, TAG_FAULT_CODE);
       String message = AquaCoErrors.friendly(code, SoapXml.text(doc, "faultstring"));
       if (AquaCoErrors.isServerSide(code)) {
