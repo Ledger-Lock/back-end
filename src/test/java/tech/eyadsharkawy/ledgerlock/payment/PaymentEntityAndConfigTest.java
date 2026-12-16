@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -197,7 +198,7 @@ class PaymentEntityAndConfigTest {
       MDC.clear();
     }
 
-    verify(repository, org.mockito.Mockito.times(4)).lockIdempotencyKey(existingKey);
+    verify(repository, times(4)).lockIdempotencyKey(existingKey);
     verify(repository, never()).save(any());
 
     UUID unknownId = UUID.randomUUID();
