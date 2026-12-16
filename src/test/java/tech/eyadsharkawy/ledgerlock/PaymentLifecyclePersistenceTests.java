@@ -78,16 +78,17 @@ class PaymentLifecyclePersistenceTests {
   @Test
   void rejectsIllegalTransitionWithoutChangingPersistedPayment() {
     Payment payment = createDefaultPayment();
+    UUID paymentId = payment.id();
 
     assertThrows(
         InvalidPaymentTransitionException.class,
         () ->
             paymentLifecycleService.transitionPayment(
-                payment.id(), PaymentStatus.COMPLETED, "Cannot skip payment steps"));
+                paymentId, PaymentStatus.COMPLETED, "Cannot skip payment steps"));
 
-    Payment reloaded = paymentLifecycleService.getPayment(payment.id());
+    Payment reloaded = paymentLifecycleService.getPayment(paymentId);
     assertEquals(PaymentStatus.INITIATED, reloaded.status());
-    assertEquals(0L, historyCount(payment.id()));
+    assertEquals(0L, historyCount(paymentId));
   }
 
   @Test
@@ -150,11 +151,12 @@ class PaymentLifecyclePersistenceTests {
     assertEquals(3, thirdRetry.retryCount());
     assertNull(thirdRetry.nextRetryAt());
 
+    UUID paymentId = payment.id();
     assertThrows(
         InvalidPaymentTransitionException.class,
         () ->
             paymentLifecycleService.transitionPayment(
-                payment.id(), PaymentStatus.UNKNOWN, "Retry 4 exceeds max"));
+                paymentId, PaymentStatus.UNKNOWN, "Retry 4 exceeds max"));
 
     Payment completed =
         paymentLifecycleService.transitionPayment(

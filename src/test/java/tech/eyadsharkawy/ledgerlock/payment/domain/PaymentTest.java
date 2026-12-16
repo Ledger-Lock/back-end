@@ -26,9 +26,8 @@ class PaymentTest {
             UUID.randomUUID(),
             "LL-123",
             "idem-123",
-            new BigDecimal("100.125"),
-            new BigDecimal("2.5"),
-            new BigDecimal("1.004"),
+            new PaymentAmounts(
+                new BigDecimal("100.125"), new BigDecimal("2.5"), new BigDecimal("1.004")),
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     assertEquals(new BigDecimal("100.13"), payment.billAmount());
@@ -147,56 +146,36 @@ class PaymentTest {
   void validatesConstructorRestoreAndTransitionArguments() {
     Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     UUID id = UUID.randomUUID();
+    PaymentAmounts standardAmounts =
+        new PaymentAmounts(BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ZERO);
+    String longReference = "R".repeat(65);
+    String longKey = "K".repeat(129);
+    BigDecimal negativeAmount = new BigDecimal("-0.01");
 
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            new Payment(
-                id, "   ", "idem-1", BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ZERO, clock));
+        () -> new Payment(id, "   ", "idem-1", standardAmounts, clock));
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            new Payment(
-                id,
-                "R".repeat(65),
-                "idem-1",
-                BigDecimal.TEN,
-                BigDecimal.ONE,
-                BigDecimal.ZERO,
-                clock));
+        () -> new Payment(id, longReference, "idem-1", standardAmounts, clock));
+    assertThrows(
+        IllegalArgumentException.class, () -> new Payment(id, "LL-1", " ", standardAmounts, clock));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new Payment(id, "LL-1", " ", BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ZERO, clock));
+        () -> new Payment(id, "LL-1", longKey, standardAmounts, clock));
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            new Payment(
-                id,
-                "LL-1",
-                "K".repeat(129),
-                BigDecimal.TEN,
-                BigDecimal.ONE,
-                BigDecimal.ZERO,
-                clock));
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            new Payment(
-                id,
-                "LL-1",
-                "idem-1",
-                new BigDecimal("-0.01"),
-                BigDecimal.ONE,
-                BigDecimal.ZERO,
-                clock));
+        () -> new PaymentAmounts(negativeAmount, BigDecimal.ONE, BigDecimal.ZERO));
 
     Payment payment = newPayment();
+    String longReason = "a".repeat(501);
+    Duration negativeDelay = Duration.ofSeconds(-1);
     assertThrows(
         IllegalArgumentException.class,
         () -> payment.transitionTo(PaymentStatus.FUNDS_HELD, "   "));
     assertThrows(
         IllegalArgumentException.class,
-        () -> payment.transitionTo(PaymentStatus.FUNDS_HELD, "a".repeat(501)));
+        () -> payment.transitionTo(PaymentStatus.FUNDS_HELD, longReason));
     assertThrows(
         IllegalArgumentException.class,
         () -> payment.transitionTo(PaymentStatus.FUNDS_HELD, "ok", -1, null));
@@ -205,7 +184,7 @@ class PaymentTest {
         () -> payment.transitionTo(PaymentStatus.FUNDS_HELD, "ok", 3, Duration.ZERO));
     assertThrows(
         IllegalArgumentException.class,
-        () -> payment.transitionTo(PaymentStatus.FUNDS_HELD, "ok", 3, Duration.ofSeconds(-1)));
+        () -> payment.transitionTo(PaymentStatus.FUNDS_HELD, "ok", 3, negativeDelay));
 
     assertThrows(
         IllegalArgumentException.class,
@@ -215,44 +194,23 @@ class PaymentTest {
         IllegalArgumentException.class,
         () ->
             new PaymentStateTransition(
-                PaymentStatus.INITIATED, PaymentStatus.FUNDS_HELD, "x".repeat(501), NOW));
+                PaymentStatus.INITIATED, PaymentStatus.FUNDS_HELD, longReason, NOW));
     assertThrows(
         IllegalArgumentException.class,
         () ->
             new PaymentStateTransition(
                 PaymentStatus.INITIATED, PaymentStatus.COMPLETED, "invalid jump", NOW));
 
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            Payment.restore(
-                id,
-                "LL-1",
-                "idem-1",
-                BigDecimal.TEN,
-                BigDecimal.ONE,
-                BigDecimal.ZERO,
-                -1,
-                null,
-                List.of(),
-                clock));
+    assertThrows(IllegalArgumentException.class, () -> new PaymentRetryState(-1, null));
 
+    PaymentRetryState initialRetryState = PaymentRetryState.initial();
     List<PaymentStateTransition> nullElementList = new ArrayList<>();
     nullElementList.add(null);
     assertThrows(
         NullPointerException.class,
         () ->
             Payment.restore(
-                id,
-                "LL-1",
-                "idem-1",
-                BigDecimal.TEN,
-                BigDecimal.ONE,
-                BigDecimal.ZERO,
-                0,
-                null,
-                nullElementList,
-                clock));
+                id, "LL-1", "idem-1", standardAmounts, initialRetryState, nullElementList, clock));
 
     List<PaymentStateTransition> wrongSequence =
         List.of(
@@ -262,16 +220,7 @@ class PaymentTest {
         IllegalArgumentException.class,
         () ->
             Payment.restore(
-                id,
-                "LL-1",
-                "idem-1",
-                BigDecimal.TEN,
-                BigDecimal.ONE,
-                BigDecimal.ZERO,
-                0,
-                null,
-                wrongSequence,
-                clock));
+                id, "LL-1", "idem-1", standardAmounts, initialRetryState, wrongSequence, clock));
   }
 
   private Payment paymentIn(PaymentStatus targetStatus) {
@@ -296,9 +245,7 @@ class PaymentTest {
         UUID.randomUUID(),
         "LL-123",
         "idem-" + UUID.randomUUID(),
-        new BigDecimal("100.00"),
-        new BigDecimal("2.50"),
-        BigDecimal.ZERO,
+        new PaymentAmounts(new BigDecimal("100.00"), new BigDecimal("2.50"), BigDecimal.ZERO),
         Clock.fixed(NOW, ZoneOffset.UTC));
   }
 }

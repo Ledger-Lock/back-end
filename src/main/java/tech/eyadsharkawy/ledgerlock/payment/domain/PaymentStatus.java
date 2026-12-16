@@ -14,7 +14,12 @@ public enum PaymentStatus {
       return target == SENT_TO_BILLER;
     }
   },
-  REJECTED,
+  REJECTED {
+    @Override
+    public boolean canTransitionTo(PaymentStatus target) {
+      return false;
+    }
+  },
   SENT_TO_BILLER {
     @Override
     public boolean canTransitionTo(PaymentStatus target) {
@@ -39,10 +44,13 @@ public enum PaymentStatus {
       return target == COMPLETED || target == FAILED || target == UNKNOWN;
     }
   },
-  REFUNDED;
+  REFUNDED {
+    @Override
+    public boolean canTransitionTo(PaymentStatus target) {
+      return false;
+    }
+  };
 
   /** Returns whether this state may transition to {@code target}. */
-  public boolean canTransitionTo(PaymentStatus target) {
-    return false;
-  }
+  public abstract boolean canTransitionTo(PaymentStatus target);
 }

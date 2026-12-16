@@ -18,6 +18,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import tech.eyadsharkawy.ledgerlock.payment.domain.Payment;
+import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentAmounts;
+import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentRetryState;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStateTransition;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
 
@@ -106,11 +108,8 @@ class PaymentEntity {
             id,
             paymentReference,
             idempotencyKey,
-            billAmount,
-            serviceFee,
-            agentCommission,
-            retryCount,
-            nextRetryAt,
+            new PaymentAmounts(billAmount, serviceFee, agentCommission),
+            new PaymentRetryState(retryCount, nextRetryAt),
             transitions,
             clock);
     if (payment.status() != status) {

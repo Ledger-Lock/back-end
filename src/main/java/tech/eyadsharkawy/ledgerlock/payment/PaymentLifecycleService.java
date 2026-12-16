@@ -14,6 +14,7 @@ import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tech.eyadsharkawy.ledgerlock.payment.domain.Payment;
+import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentAmounts;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
 
 /** Application service for creating payments and enforcing persisted lifecycle transitions. */
@@ -22,6 +23,7 @@ public class PaymentLifecycleService {
 
   private static final Logger log = LoggerFactory.getLogger(PaymentLifecycleService.class);
   private static final String MDC_PAYMENT_REFERENCE = "paymentReference";
+  private static final String PAYMENT_NOT_FOUND_PREFIX = "Payment not found: ";
 
   private final PaymentRepository paymentRepository;
   private final PaymentLifecycleProperties properties;
@@ -70,9 +72,7 @@ public class PaymentLifecycleService {
             UUID.randomUUID(),
             paymentReference,
             idempotencyKey,
-            billAmount,
-            serviceFee,
-            agentCommission,
+            new PaymentAmounts(billAmount, serviceFee, agentCommission),
             clock);
     return withPaymentReferenceMdc(
         payment.paymentReference(),
@@ -90,7 +90,7 @@ public class PaymentLifecycleService {
     PaymentEntity entity =
         paymentRepository
             .findByIdForUpdate(paymentId)
-            .orElseThrow(() -> new NoSuchElementException("Payment not found: " + paymentId));
+            .orElseThrow(() -> new NoSuchElementException(PAYMENT_NOT_FOUND_PREFIX + paymentId));
 
     return withPaymentReferenceMdc(
         entity.paymentReference(),
@@ -119,7 +119,7 @@ public class PaymentLifecycleService {
     PaymentEntity entity =
         paymentRepository
             .findById(paymentId)
-            .orElseThrow(() -> new NoSuchElementException("Payment not found: " + paymentId));
+            .orElseThrow(() -> new NoSuchElementException(PAYMENT_NOT_FOUND_PREFIX + paymentId));
     return entity.toDomain(clock);
   }
 
@@ -130,7 +130,7 @@ public class PaymentLifecycleService {
         paymentRepository
             .findByPaymentReference(paymentReference)
             .orElseThrow(
-                () -> new NoSuchElementException("Payment not found: " + paymentReference));
+                () -> new NoSuchElementException(PAYMENT_NOT_FOUND_PREFIX + paymentReference));
     return entity.toDomain(clock);
   }
 

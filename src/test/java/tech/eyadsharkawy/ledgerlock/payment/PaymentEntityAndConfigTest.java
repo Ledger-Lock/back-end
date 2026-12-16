@@ -23,6 +23,8 @@ import org.slf4j.MDC;
 import org.springframework.test.util.ReflectionTestUtils;
 import tech.eyadsharkawy.ledgerlock.payment.domain.InvalidPaymentTransitionException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.Payment;
+import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentAmounts;
+import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentRetryState;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStateTransition;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
 
@@ -33,13 +35,17 @@ class PaymentEntityAndConfigTest {
 
   @Test
   void validatesLifecyclePropertiesAndRetryDelayLookup() {
+    Duration tenSeconds = Duration.ofSeconds(10);
+    List<Duration> emptyDelays = List.of();
+    List<Duration> oneMinuteDelays = List.of(Duration.ofMinutes(1));
+    List<Duration> zeroDelays = List.of(Duration.ZERO);
     PaymentLifecycleProperties properties =
         new PaymentLifecycleProperties(
-            Duration.ofSeconds(10),
+            tenSeconds,
             3,
             List.of(Duration.ofMinutes(1), Duration.ofMinutes(5), Duration.ofMinutes(15)));
 
-    assertEquals(Duration.ofSeconds(10), properties.billerTimeout());
+    assertEquals(tenSeconds, properties.billerTimeout());
     assertEquals(Duration.ofMinutes(1), properties.retryDelayForAttempt(0));
     assertEquals(Duration.ofMinutes(5), properties.retryDelayForAttempt(1));
     assertEquals(Duration.ofMinutes(15), properties.retryDelayForAttempt(2));
@@ -48,18 +54,16 @@ class PaymentEntityAndConfigTest {
     assertThrows(IllegalArgumentException.class, () -> properties.retryDelayForAttempt(3));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new PaymentLifecycleProperties(Duration.ZERO, 0, List.of()));
+        () -> new PaymentLifecycleProperties(Duration.ZERO, 0, emptyDelays));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new PaymentLifecycleProperties(Duration.ofSeconds(10), -1, List.of()));
+        () -> new PaymentLifecycleProperties(tenSeconds, -1, emptyDelays));
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            new PaymentLifecycleProperties(
-                Duration.ofSeconds(10), 2, List.of(Duration.ofMinutes(1))));
+        () -> new PaymentLifecycleProperties(tenSeconds, 2, oneMinuteDelays));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new PaymentLifecycleProperties(Duration.ofSeconds(10), 1, List.of(Duration.ZERO)));
+        () -> new PaymentLifecycleProperties(tenSeconds, 1, zeroDelays));
   }
 
   @Test
@@ -74,51 +78,38 @@ class PaymentEntityAndConfigTest {
     entity.updateFrom(payment, FIXED_CLOCK);
     assertEquals(1, entity.toDomain(FIXED_CLOCK).stateHistory().size());
 
+    PaymentAmounts standardAmounts =
+        new PaymentAmounts(BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ZERO);
     Payment differentId =
         new Payment(
             UUID.randomUUID(),
             payment.paymentReference(),
             payment.idempotencyKey(),
-            BigDecimal.TEN,
-            BigDecimal.ONE,
-            BigDecimal.ZERO,
+            standardAmounts,
             FIXED_CLOCK);
     assertThrows(IllegalArgumentException.class, () -> entity.updateFrom(differentId, FIXED_CLOCK));
 
     Payment differentReference =
         new Payment(
-            payment.id(),
-            "LL-OTHER",
-            payment.idempotencyKey(),
-            BigDecimal.TEN,
-            BigDecimal.ONE,
-            BigDecimal.ZERO,
-            FIXED_CLOCK);
+            payment.id(), "LL-OTHER", payment.idempotencyKey(), standardAmounts, FIXED_CLOCK);
     assertThrows(
         IllegalArgumentException.class, () -> entity.updateFrom(differentReference, FIXED_CLOCK));
 
     Payment differentKey =
         new Payment(
-            payment.id(),
-            payment.paymentReference(),
-            "idem-other",
-            BigDecimal.TEN,
-            BigDecimal.ONE,
-            BigDecimal.ZERO,
-            FIXED_CLOCK);
+            payment.id(), payment.paymentReference(), "idem-other", standardAmounts, FIXED_CLOCK);
     assertThrows(
         IllegalArgumentException.class, () -> entity.updateFrom(differentKey, FIXED_CLOCK));
 
+    PaymentAmounts paymentAmounts =
+        new PaymentAmounts(payment.billAmount(), payment.serviceFee(), payment.agentCommission());
     Payment shortened =
         Payment.restore(
             payment.id(),
             payment.paymentReference(),
             payment.idempotencyKey(),
-            payment.billAmount(),
-            payment.serviceFee(),
-            payment.agentCommission(),
-            0,
-            null,
+            paymentAmounts,
+            PaymentRetryState.initial(),
             List.of(),
             FIXED_CLOCK);
     assertThrows(IllegalArgumentException.class, () -> entity.updateFrom(shortened, FIXED_CLOCK));
@@ -128,11 +119,8 @@ class PaymentEntityAndConfigTest {
             payment.id(),
             payment.paymentReference(),
             payment.idempotencyKey(),
-            payment.billAmount(),
-            payment.serviceFee(),
-            payment.agentCommission(),
-            0,
-            null,
+            paymentAmounts,
+            PaymentRetryState.initial(),
             List.of(
                 new PaymentStateTransition(
                     PaymentStatus.INITIATED, PaymentStatus.REJECTED, "Tampered", NOW)),
@@ -185,12 +173,13 @@ class PaymentEntityAndConfigTest {
     when(repository.findByPaymentReference("LL-MISSING")).thenReturn(Optional.empty());
     assertThrows(NoSuchElementException.class, () -> service.getPaymentByReference("LL-MISSING"));
 
-    when(repository.findByIdForUpdate(existing.id())).thenReturn(Optional.of(existingEntity));
+    UUID existingId = existing.id();
+    when(repository.findByIdForUpdate(existingId)).thenReturn(Optional.of(existingEntity));
     MDC.put("paymentReference", "outer-ref");
     try {
       assertThrows(
           InvalidPaymentTransitionException.class,
-          () -> service.transitionPayment(existing.id(), PaymentStatus.COMPLETED, "Invalid jump"));
+          () -> service.transitionPayment(existingId, PaymentStatus.COMPLETED, "Invalid jump"));
       assertEquals("outer-ref", MDC.get("paymentReference"));
     } finally {
       MDC.clear();
@@ -202,9 +191,7 @@ class PaymentEntityAndConfigTest {
         UUID.randomUUID(),
         "LL-" + UUID.randomUUID(),
         "idem-" + UUID.randomUUID(),
-        new BigDecimal("50.00"),
-        new BigDecimal("2.50"),
-        BigDecimal.ZERO,
+        new PaymentAmounts(new BigDecimal("50.00"), new BigDecimal("2.50"), BigDecimal.ZERO),
         FIXED_CLOCK);
   }
 }

@@ -1,7 +1,6 @@
 package tech.eyadsharkawy.ledgerlock.payment.domain;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,15 +16,11 @@ public class Payment {
   private static final int REFERENCE_MAX_LENGTH = 64;
   private static final int IDEMPOTENCY_KEY_MAX_LENGTH = 128;
   private static final int REASON_MAX_LENGTH = 500;
-  private static final int MONEY_SCALE = 2;
 
   private final UUID id;
   private final String paymentReference;
   private final String idempotencyKey;
-  private final BigDecimal billAmount;
-  private final BigDecimal serviceFee;
-  private final BigDecimal totalAmount;
-  private final BigDecimal agentCommission;
+  private final PaymentAmounts amounts;
   private final Clock clock;
   private final List<PaymentStateTransition> stateHistory = new ArrayList<>();
   private PaymentStatus status = PaymentStatus.INITIATED;
@@ -37,18 +32,12 @@ public class Payment {
       UUID id,
       String paymentReference,
       String idempotencyKey,
-      BigDecimal billAmount,
-      BigDecimal serviceFee,
-      BigDecimal agentCommission,
+      PaymentAmounts amounts,
       Clock clock) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.paymentReference = requireText(paymentReference, "paymentReference", REFERENCE_MAX_LENGTH);
     this.idempotencyKey = requireText(idempotencyKey, "idempotencyKey", IDEMPOTENCY_KEY_MAX_LENGTH);
-    this.billAmount = normalizeAmount(billAmount, "billAmount");
-    this.serviceFee = normalizeAmount(serviceFee, "serviceFee");
-    this.totalAmount =
-        this.billAmount.add(this.serviceFee).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
-    this.agentCommission = normalizeAmount(agentCommission, "agentCommission");
+    this.amounts = Objects.requireNonNull(amounts, "amounts must not be null");
     this.clock = Objects.requireNonNull(clock, "clock must not be null");
   }
 
@@ -65,19 +54,19 @@ public class Payment {
   }
 
   public BigDecimal billAmount() {
-    return billAmount;
+    return amounts.billAmount();
   }
 
   public BigDecimal serviceFee() {
-    return serviceFee;
+    return amounts.serviceFee();
   }
 
   public BigDecimal totalAmount() {
-    return totalAmount;
+    return amounts.totalAmount();
   }
 
   public BigDecimal agentCommission() {
-    return agentCommission;
+    return amounts.agentCommission();
   }
 
   public PaymentStatus status() {
@@ -101,20 +90,13 @@ public class Payment {
       UUID id,
       String paymentReference,
       String idempotencyKey,
-      BigDecimal billAmount,
-      BigDecimal serviceFee,
-      BigDecimal agentCommission,
-      int retryCount,
-      Instant nextRetryAt,
+      PaymentAmounts amounts,
+      PaymentRetryState retryState,
       List<PaymentStateTransition> history,
       Clock clock) {
-    if (retryCount < 0) {
-      throw new IllegalArgumentException("retryCount must not be negative");
-    }
+    Objects.requireNonNull(retryState, "retryState must not be null");
     Objects.requireNonNull(history, "history must not be null");
-    Payment payment =
-        new Payment(
-            id, paymentReference, idempotencyKey, billAmount, serviceFee, agentCommission, clock);
+    Payment payment = new Payment(id, paymentReference, idempotencyKey, amounts, clock);
     for (PaymentStateTransition transition : history) {
       Objects.requireNonNull(transition, "history must not contain null transitions");
       if (payment.status != transition.fromStatus()
@@ -125,8 +107,8 @@ public class Payment {
       payment.stateHistory.add(transition);
       payment.status = transition.toStatus();
     }
-    payment.retryCount = retryCount;
-    payment.nextRetryAt = nextRetryAt == null ? null : nextRetryAt.truncatedTo(ChronoUnit.MICROS);
+    payment.retryCount = retryState.retryCount();
+    payment.nextRetryAt = retryState.nextRetryAt();
     return payment;
   }
 
@@ -164,10 +146,11 @@ public class Payment {
     PaymentStateTransition transition = new PaymentStateTransition(status, target, reason, now);
     stateHistory.add(transition);
     status = target;
-    nextRetryAt =
-        target == PaymentStatus.UNKNOWN
-            ? (nextRetryDelay == null ? null : now.plus(nextRetryDelay))
-            : null;
+    if (target == PaymentStatus.UNKNOWN && nextRetryDelay != null) {
+      nextRetryAt = now.plus(nextRetryDelay);
+    } else {
+      nextRetryAt = null;
+    }
     return transition;
   }
 
@@ -181,13 +164,5 @@ public class Payment {
           fieldName + " must not exceed " + maxLength + " characters");
     }
     return value;
-  }
-
-  private static BigDecimal normalizeAmount(BigDecimal value, String fieldName) {
-    Objects.requireNonNull(value, fieldName + " must not be null");
-    if (value.compareTo(BigDecimal.ZERO) < 0) {
-      throw new IllegalArgumentException(fieldName + " must not be negative");
-    }
-    return value.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
   }
 }
