@@ -108,6 +108,7 @@ erDiagram
         timestamptz next_retry_at
         timestamptz created_at
         timestamptz updated_at
+        bigint version "Optimistic lock fallback"
     }
 
     PAYMENT_STATE_HISTORY {
