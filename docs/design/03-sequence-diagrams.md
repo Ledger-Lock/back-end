@@ -32,7 +32,13 @@ sequenceDiagram
             PaySvc -->> Ctrl: 422 Unprocessable Entity (Rejection Reason)
         else Fraud Passed
             PaySvc ->> Fee: calculate(billerCode, category, billAmount, isAgent)
-            Fee -->> PaySvc: FeeBreakdown(serviceFee, totalAmount, agentCommission)
+            Fee ->> Fee: Check active promotion for biller and current time
+            alt Active promotion
+                Fee -->> PaySvc: FeeBreakdown(serviceFee=0.00, totalAmount, agentCommission=0.00)
+            else No active promotion
+                Fee ->> Fee: Apply category fee strategy and HALF_UP rounding
+                Fee -->> PaySvc: FeeBreakdown(serviceFee, totalAmount, agentCommission)
+            end
 
             Note over PaySvc, Audit: Atomic TX 1 — Lock Wallet, Hold Funds & Persist SENT_TO_BILLER
             PaySvc ->> WalletRepo: findByUserIdForUpdate(payerUserId)

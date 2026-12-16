@@ -20,8 +20,8 @@ This directory contains the architectural and behavioral models for **LedgerLock
 2. **Chain of Responsibility (`fraud`):** `FraudCheckChain` executes ordered `FraudRule` beans (`AccountStatusRule` ->
    `VelocityAbuseRule` -> `SingleTransactionLimitRule` -> `DailyLimitRule`) prior to holding wallet funds.
 3. **Strategy Pattern (`fees`):** `FeeCalculator` resolves the active `FeeStrategy` per `ServiceCategory` (`FIXED`,
-   `PERCENTAGE_WITH_MIN`, `TIERED`) after checking `PromotionService` (`0.00` EGP override), and computes `40%` retail
-   agent commission via `BigDecimal` (`RoundingMode.HALF_UP`).
+   `PERCENTAGE_WITH_MIN`, `TIERED`) after checking `PromotionService` (`0.00` EGP waiver), and computes `40%` retail
+   agent commission via `BigDecimal` (`RoundingMode.HALF_UP`), credited upon payment completion.
 4. **Immutable Append-Only Ledger (`accounts`):** `Wallet.availableBalance` and `Wallet.heldBalance` are never mutated
    without appending a corresponding `LedgerEntry` (`TOP_UP`, `HOLD`, `RELEASE`, `CAPTURE`, `FEE_REVENUE`,
    `AGENT_COMMISSION`, `REFUND`) inside the same `@Transactional` boundary alongside an immutable `AuditLog`.

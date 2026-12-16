@@ -140,37 +140,62 @@ classDiagram
 
     %% ================= FEES (STRATEGY) =================
     class FeeCalculator {
-        -List~FeeStrategy~ strategies
-        -PromotionRepository promotionRepo
+        -Map~ServiceCategory, FeeStrategy~ strategies
+        -PromotionService promotionService
         -BigDecimal agentCommissionRate
-        +calculate(String billerCode, ServiceCategory cat, BigDecimal billAmount, boolean isAgent) FeeBreakdown
+        -Clock clock
+        +calculate(String billerCode, ServiceCategory category, BigDecimal billAmount, boolean isAgent) FeeBreakdown
     }
 
     class FeeStrategy {
         <<interface>>
-        +supports(ServiceCategory category) boolean
-        +computeFee(BigDecimal billAmount) BigDecimal
+        +supportedCategories() Set~ServiceCategory~
+        +calculate(BigDecimal billAmount) BigDecimal
     }
 
     class FixedFeeStrategy {
         -BigDecimal fixedFee
-        +supports(ServiceCategory category) boolean
-        +computeFee(BigDecimal billAmount) BigDecimal
+        +supportedCategories() Set~ServiceCategory~
+        +calculate(BigDecimal billAmount) BigDecimal
     }
 
-    class PercentageWithMinFeeStrategy {
+    class PercentageWithMinimumFeeStrategy {
         -BigDecimal percentageRate
         -BigDecimal minimumFee
-        +supports(ServiceCategory category) boolean
-        +computeFee(BigDecimal billAmount) BigDecimal
+        +supportedCategories() Set~ServiceCategory~
+        +calculate(BigDecimal billAmount) BigDecimal
     }
 
     class TieredInternetFeeStrategy {
         -BigDecimal tierThreshold
         -BigDecimal lowTierFee
         -BigDecimal highTierFee
-        +supports(ServiceCategory category) boolean
-        +computeFee(BigDecimal billAmount) BigDecimal
+        +supportedCategories() Set~ServiceCategory~
+        +calculate(BigDecimal billAmount) BigDecimal
+    }
+
+    class PromotionService {
+        <<interface>>
+        +hasActivePromotion(String billerCode, Instant instant) boolean
+    }
+
+    class ConfiguredPromotionService {
+        -List~Promotion~ promotions
+        +hasActivePromotion(String billerCode, Instant instant) boolean
+    }
+
+    class Promotion {
+        -String billerCode
+        -Instant startsAt
+        -Instant endsAt
+    }
+
+    class FeeBreakdown {
+        -BigDecimal billAmount
+        -BigDecimal serviceFee
+        -BigDecimal agentCommission
+        -boolean promotionApplied
+        +totalAmount() BigDecimal
     }
 
     %% ================= INTEGRATION (ADAPTER) =================
@@ -272,8 +297,12 @@ classDiagram
 
     FeeCalculator o--> "*" FeeStrategy
     FeeStrategy <|.. FixedFeeStrategy
-    FeeStrategy <|.. PercentageWithMinFeeStrategy
+    FeeStrategy <|.. PercentageWithMinimumFeeStrategy
     FeeStrategy <|.. TieredInternetFeeStrategy
+    FeeCalculator --> PromotionService
+    PromotionService <|.. ConfiguredPromotionService
+    ConfiguredPromotionService o--> "*" Promotion
+    FeeCalculator ..> FeeBreakdown
 
     BillerAdapterRegistry o--> "*" BillerAdapter
     BillerAdapter <|.. ElectroCoRestAdapter
