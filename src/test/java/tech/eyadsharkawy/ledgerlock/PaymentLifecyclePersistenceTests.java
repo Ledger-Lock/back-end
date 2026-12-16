@@ -3,6 +3,7 @@ package tech.eyadsharkawy.ledgerlock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +53,17 @@ class PaymentLifecyclePersistenceTests {
     Payment reloaded = paymentLifecycleService.getPayment(payment.id());
     assertEquals(PaymentStatus.INITIATED, reloaded.status());
     assertEquals(0L, historyCount(payment.id()));
+  }
+
+  @Test
+  void rejectsTransitionForUnknownPayment() {
+    UUID unknownPaymentId = UUID.randomUUID();
+
+    assertThrows(
+        NoSuchElementException.class,
+        () ->
+            paymentLifecycleService.transitionPayment(
+                unknownPaymentId, PaymentStatus.FUNDS_HELD, "Funds reserved"));
   }
 
   @Test

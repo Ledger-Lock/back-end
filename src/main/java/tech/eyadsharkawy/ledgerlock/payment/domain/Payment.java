@@ -16,6 +16,7 @@ public class Payment {
   private final List<PaymentStateTransition> stateHistory = new ArrayList<>();
   private PaymentStatus status = PaymentStatus.INITIATED;
 
+  /** Creates a new payment in the initiated state. */
   public Payment(UUID id, String paymentReference, Clock clock) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.paymentReference =
