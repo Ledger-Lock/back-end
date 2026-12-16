@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.NoSuchElementException;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -13,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tech.eyadsharkawy.ledgerlock.payment.domain.IdempotencyKeyConflictException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.Payment;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentAmounts;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
@@ -38,7 +38,8 @@ public class PaymentLifecycleService {
 
   /**
    * Creates and persists a payment in the initial {@link PaymentStatus#INITIATED} state, or returns
-   * the existing payment when {@code idempotencyKey} has already been processed.
+   * the stored original payment for an identical retry of {@code idempotencyKey}. Reusing {@code
+   * idempotencyKey} with different payment amounts throws {@link IdempotencyKeyConflictException}.
    */
   @Transactional
   public Payment createPayment(
@@ -47,17 +48,24 @@ public class PaymentLifecycleService {
       BigDecimal billAmount,
       BigDecimal serviceFee,
       BigDecimal agentCommission) {
-    Objects.requireNonNull(idempotencyKey, "idempotencyKey must not be null");
-    if (idempotencyKey.isBlank()) {
-      throw new IllegalArgumentException("idempotencyKey must not be blank");
-    }
-
-    Optional<PaymentEntity> existing = paymentRepository.findByIdempotencyKey(idempotencyKey);
+    Payment candidate =
+        new Payment(
+            UUID.randomUUID(),
+            paymentReference,
+            idempotencyKey,
+            new PaymentAmounts(billAmount, serviceFee, agentCommission),
+            clock);
+    paymentRepository.lockIdempotencyKey(candidate.idempotencyKey());
+    Optional<PaymentEntity> existing =
+        paymentRepository.findByIdempotencyKey(candidate.idempotencyKey());
     if (existing.isPresent()) {
       PaymentEntity existingEntity = existing.get();
       return withPaymentReferenceMdc(
           existingEntity.paymentReference(),
           () -> {
+            if (!existingEntity.matchesRequest(candidate)) {
+              throw new IdempotencyKeyConflictException();
+            }
             Payment payment = existingEntity.toDomain(clock);
             log.info(
                 "Returning idempotent payment {} in status {}",
@@ -67,18 +75,11 @@ public class PaymentLifecycleService {
           });
     }
 
-    Payment payment =
-        new Payment(
-            UUID.randomUUID(),
-            paymentReference,
-            idempotencyKey,
-            new PaymentAmounts(billAmount, serviceFee, agentCommission),
-            clock);
     return withPaymentReferenceMdc(
-        payment.paymentReference(),
+        candidate.paymentReference(),
         () -> {
           Payment saved =
-              paymentRepository.save(PaymentEntity.from(payment, clock)).toDomain(clock);
+              paymentRepository.save(PaymentEntity.from(candidate, clock)).toDomain(clock);
           log.info("Created payment {} in status {}", saved.paymentReference(), saved.status());
           return saved;
         });

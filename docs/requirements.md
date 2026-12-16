@@ -92,7 +92,7 @@ backend must guarantee strict financial correctness:
   `idempotencyKey` to return the original result so that slow networks never cause double charges.
     - **Given** a payment request with an `idempotencyKey` that has already been processed, **When** an identical
       request arrives again, **Then** the system returns the stored original payment response without creating a second
-      hold or calling the biller again.
+      hold or calling the biller again. Reusing the key with different request data is rejected as a conflict.
 - **FR-11 [Must] Strict Payment State Machine:** As a system architect, I want payments to transition only through valid
   states (`INITIATED`, `FUNDS_HELD`, `SENT_TO_BILLER`, `COMPLETED`, `FAILED`, `UNKNOWN`, `REFUNDED`) so that money
   states remain consistent.
