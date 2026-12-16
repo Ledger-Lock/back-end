@@ -9,6 +9,7 @@ This directory contains the architectural and behavioral models for **LedgerLock
 | **Sequence Diagrams**                | [`03-sequence-diagrams.md`](./03-sequence-diagrams.md)       | End-to-end synchronous bill payment (pessimistic locking, hold, adapter dispatch, capture, commission, audit, event), TopUpNet async callback + timeout re-query flow, and dedicated refund of failed payments (automatic hold release & support refund). |
 | **Payment State Machine**            | [`04-state-machine.md`](./04-state-machine.md)               | Valid `PaymentStatus` transitions (`INITIATED` -> `FUNDS_HELD` / `REJECTED` -> `SENT_TO_BILLER` -> `COMPLETED` / `FAILED` / `UNKNOWN` -> `REFUNDED`) and ledger side-effects.                                                                             |
 | **Entity-Relationship (ER) Diagram** | [`05-er-diagram.md`](./05-er-diagram.md)                     | PostgreSQL 17 relational schema (`users`, `wallets`, `ledger_entries`, `billers`, `biller_services`, `payments`, `payment_state_history`, `fee_rules`, `promotions`, `audit_logs`, `notifications`, `reconciliation_reports`).                            |
+| **Financial Ledger & Risk Rules** | [`06-financial-ledger.md`](./06-financial-ledger.md) | Wallet posting rules, commission recovery, refund accounting, idempotency, fraud limits, and migration ordering. |
 
 ---
 
@@ -23,8 +24,9 @@ This directory contains the architectural and behavioral models for **LedgerLock
    `PERCENTAGE_WITH_MIN`, `TIERED`) after checking `PromotionService` (`0.00` EGP waiver), and computes `40%` retail
    agent commission via `BigDecimal` (`RoundingMode.HALF_UP`), credited upon payment completion.
 4. **Immutable Append-Only Ledger (`accounts`):** `Wallet.availableBalance` and `Wallet.heldBalance` are never mutated
-   without appending a corresponding `LedgerEntry` (`TOP_UP`, `HOLD`, `RELEASE`, `CAPTURE`, `FEE_REVENUE`,
-   `AGENT_COMMISSION`, `REFUND`) inside the same `@Transactional` boundary alongside an immutable `AuditLog`.
+   without appending a corresponding `LedgerEntry` (`TOP_UP`, `HOLD`, `RELEASE`, `CAPTURE`, `REFUND`,
+   `AGENT_COMMISSION`, `COMMISSION_REVERSAL`, `COMMISSION_RECOVERY`) inside the same `@Transactional` boundary
+   alongside an immutable `AuditLog`. Platform fee revenue is recorded under the `FEE_REVENUE` system account.
 5. **Transactional Outbox / Domain Events (`payment` -> `notifications`):** `PaymentCompletedEvent` and
    `PaymentFailedEvent` trigger asynchronous SMS/push notifications with up to 3 retries (`UNDELIVERED` on exhaustion)
    without ever rolling back a settled financial transaction.

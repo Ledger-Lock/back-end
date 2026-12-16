@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -83,6 +84,29 @@ public class PaymentLifecycleService {
           log.info("Created payment {} in status {}", saved.paymentReference(), saved.status());
           return saved;
         });
+  }
+
+  /**
+   * Locks an idempotency key and returns its stored payment when one exists. The lock remains held
+   * until the caller's surrounding transaction completes.
+   */
+  @Transactional
+  public Optional<Payment> findByIdempotencyKey(String idempotencyKey) {
+    Objects.requireNonNull(idempotencyKey, "idempotencyKey must not be null");
+    paymentRepository.lockIdempotencyKey(idempotencyKey);
+    return paymentRepository
+        .findByIdempotencyKey(idempotencyKey)
+        .map(entity -> entity.toDomain(clock));
+  }
+
+  /** Returns a payment after acquiring its row lock for a multi-step financial operation. */
+  @Transactional
+  public Payment getPaymentForUpdate(UUID paymentId) {
+    PaymentEntity entity =
+        paymentRepository
+            .findByIdForUpdate(paymentId)
+            .orElseThrow(() -> new NoSuchElementException(PAYMENT_NOT_FOUND_PREFIX + paymentId));
+    return entity.toDomain(clock);
   }
 
   /** Applies and persists one valid lifecycle transition under a pessimistic row lock. */
