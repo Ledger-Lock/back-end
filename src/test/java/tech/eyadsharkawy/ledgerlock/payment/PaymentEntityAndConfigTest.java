@@ -20,7 +20,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import tech.eyadsharkawy.ledgerlock.payment.domain.IdempotencyKeyConflictException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.InvalidPaymentTransitionException;
@@ -143,7 +142,7 @@ class PaymentEntityAndConfigTest {
             3,
             List.of(Duration.ofMinutes(1), Duration.ofMinutes(5), Duration.ofMinutes(15)));
     PaymentLifecycleService service =
-        new PaymentLifecycleService(repository, properties, FIXED_CLOCK, mock(JdbcTemplate.class));
+        new PaymentLifecycleService(repository, properties, FIXED_CLOCK);
 
     assertThrows(
         NullPointerException.class,
@@ -155,27 +154,50 @@ class PaymentEntityAndConfigTest {
 
     Payment existing = newPayment();
     PaymentEntity existingEntity = PaymentEntity.from(existing, FIXED_CLOCK);
-    when(repository.findByIdempotencyKey(existing.idempotencyKey()))
-        .thenReturn(Optional.of(existingEntity));
+    String existingKey = existing.idempotencyKey();
+    BigDecimal existingBill = existing.billAmount();
+    BigDecimal existingFee = existing.serviceFee();
+    BigDecimal existingCommission = existing.agentCommission();
+    BigDecimal scaledBill = new BigDecimal("50.0");
+    BigDecimal scaledFee = new BigDecimal("2.5");
+    BigDecimal scaledCommission = new BigDecimal("0");
+    BigDecimal differentBill = new BigDecimal("99.00");
+    BigDecimal differentFee = new BigDecimal("5.00");
+    BigDecimal differentCommission = BigDecimal.ONE;
 
-    Payment idempotentResult =
-        service.createPayment(
-            existing.paymentReference(),
-            existing.idempotencyKey(),
-            existing.billAmount(),
-            existing.serviceFee(),
-            existing.agentCommission());
-    assertEquals(existing.id(), idempotentResult.id());
+    when(repository.findByIdempotencyKey(existingKey)).thenReturn(Optional.of(existingEntity));
 
-    assertThrows(
-        IdempotencyKeyConflictException.class,
-        () ->
-            service.createPayment(
-                "LL-DIFFERENT",
-                existing.idempotencyKey(),
-                existing.billAmount(),
-                existing.serviceFee(),
-                existing.agentCommission()));
+    MDC.put("paymentReference", "outer-ref");
+    try {
+      Payment idempotentResult =
+          service.createPayment(
+              "LL-RETRY-REF", existingKey, scaledBill, scaledFee, scaledCommission);
+      assertEquals(existing.id(), idempotentResult.id());
+      assertEquals(existing.paymentReference(), idempotentResult.paymentReference());
+      assertEquals("outer-ref", MDC.get("paymentReference"));
+
+      assertThrows(
+          IdempotencyKeyConflictException.class,
+          () ->
+              service.createPayment(
+                  "LL-RETRY-REF", existingKey, differentBill, existingFee, existingCommission));
+      assertEquals("outer-ref", MDC.get("paymentReference"));
+
+      assertThrows(
+          IdempotencyKeyConflictException.class,
+          () ->
+              service.createPayment(
+                  "LL-RETRY-REF", existingKey, existingBill, differentFee, existingCommission));
+      assertThrows(
+          IdempotencyKeyConflictException.class,
+          () ->
+              service.createPayment(
+                  "LL-RETRY-REF", existingKey, existingBill, existingFee, differentCommission));
+    } finally {
+      MDC.clear();
+    }
+
+    verify(repository, org.mockito.Mockito.times(4)).lockIdempotencyKey(existingKey);
     verify(repository, never()).save(any());
 
     UUID unknownId = UUID.randomUUID();

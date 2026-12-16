@@ -120,8 +120,7 @@ class PaymentEntity {
   }
 
   boolean matchesRequest(Payment candidate) {
-    return paymentReference.equals(candidate.paymentReference())
-        && idempotencyKey.equals(candidate.idempotencyKey())
+    return idempotencyKey.equals(candidate.idempotencyKey())
         && billAmount.compareTo(candidate.billAmount()) == 0
         && serviceFee.compareTo(candidate.serviceFee()) == 0
         && agentCommission.compareTo(candidate.agentCommission()) == 0;
