@@ -1,6 +1,7 @@
 package tech.eyadsharkawy.ledgerlock.payment;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,13 +29,15 @@ class PaymentRiskDataRepository {
 
   BigDecimal dailyPrincipalTotal(UUID payerUserId, Instant startOfDay) {
     BigDecimal amount =
-        jdbcTemplate.queryForObject(DAILY_TOTAL_SQL, BigDecimal.class, payerUserId, startOfDay);
+        jdbcTemplate.queryForObject(
+            DAILY_TOTAL_SQL, BigDecimal.class, payerUserId, Timestamp.from(startOfDay));
     return amount == null ? BigDecimal.ZERO.setScale(2) : amount;
   }
 
   int recentAttemptCount(UUID initiatorUserId, Instant since) {
     Integer count =
-        jdbcTemplate.queryForObject(RECENT_ATTEMPTS_SQL, Integer.class, initiatorUserId, since);
+        jdbcTemplate.queryForObject(
+            RECENT_ATTEMPTS_SQL, Integer.class, initiatorUserId, Timestamp.from(since));
     return count == null ? 0 : count;
   }
 }
