@@ -141,28 +141,28 @@ classDiagram
     %% ================= FEES (STRATEGY) =================
     class FeeCalculator {
         -List~FeeStrategy~ strategies
-        -PromotionRepository promotionRepo
-        -BigDecimal agentCommissionRate
-        +calculate(String billerCode, ServiceCategory cat, BigDecimal billAmount, boolean isAgent) FeeBreakdown
+        -PromotionService promotionService
+        -Clock clock
+        +calculate(String billerCode, ServiceCategory category, BigDecimal billAmount) FeeBreakdown
     }
 
     class FeeStrategy {
         <<interface>>
-        +supports(ServiceCategory category) boolean
-        +computeFee(BigDecimal billAmount) BigDecimal
+        +supportedCategories() Set~ServiceCategory~
+        +calculate(BigDecimal billAmount) BigDecimal
     }
 
     class FixedFeeStrategy {
         -BigDecimal fixedFee
-        +supports(ServiceCategory category) boolean
-        +computeFee(BigDecimal billAmount) BigDecimal
+        +supportedCategories() Set~ServiceCategory~
+        +calculate(BigDecimal billAmount) BigDecimal
     }
 
     class PercentageWithMinFeeStrategy {
         -BigDecimal percentageRate
         -BigDecimal minimumFee
-        +supports(ServiceCategory category) boolean
-        +computeFee(BigDecimal billAmount) BigDecimal
+        +supportedCategories() Set~ServiceCategory~
+        +calculate(BigDecimal billAmount) BigDecimal
     }
 
     class TieredInternetFeeStrategy {
@@ -171,6 +171,24 @@ classDiagram
         -BigDecimal highTierFee
         +supports(ServiceCategory category) boolean
         +computeFee(BigDecimal billAmount) BigDecimal
+    }
+
+    class PromotionService {
+        -List~Promotion~ promotions
+        +hasActivePromotion(String billerCode, Instant instant) boolean
+    }
+
+    class Promotion {
+        -String billerCode
+        -Instant startsAt
+        -Instant endsAt
+    }
+
+    class FeeBreakdown {
+        -BigDecimal billAmount
+        -BigDecimal serviceFee
+        -boolean promotionApplied
+        +totalAmount() BigDecimal
     }
 
     %% ================= INTEGRATION (ADAPTER) =================

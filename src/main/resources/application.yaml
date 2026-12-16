@@ -3,6 +3,16 @@ spring:
     name: ledger-lock
 
 ledgerlock:
+  fees:
+    fixed-fee: 2.50
+    mobile:
+      percentage-rate: 0.015
+      minimum-fee: 1.00
+    internet:
+      tier-threshold: 100.00
+      low-tier-fee: 2.00
+      high-tier-fee: 4.00
+    promotions: []
   payment:
     biller-timeout: 10s
     unknown-max-retries: 3
