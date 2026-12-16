@@ -1,0 +1,245 @@
+package tech.eyadsharkawy.ledgerlock;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tech.eyadsharkawy.ledgerlock.payment.PaymentLifecycleService;
+import tech.eyadsharkawy.ledgerlock.payment.domain.InvalidPaymentTransitionException;
+import tech.eyadsharkawy.ledgerlock.payment.domain.Payment;
+import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
+
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+class PaymentLifecyclePersistenceTests {
+
+  @Autowired private PaymentLifecycleService paymentLifecycleService;
+
+  @Autowired private JdbcTemplate jdbcTemplate;
+
+  @Test
+  void persistsPaymentStateAndEveryLifecycleTransition() {
+    String reference = reference();
+    Payment payment =
+        paymentLifecycleService.createPayment(
+            reference,
+            idempotencyKey(),
+            new BigDecimal("200.00"),
+            new BigDecimal("2.50"),
+            new BigDecimal("1.00"));
+
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.FUNDS_HELD, "Funds reserved");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.SENT_TO_BILLER, "Request dispatched");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.COMPLETED, "Biller confirmed payment");
+
+    Payment reloaded = paymentLifecycleService.getPayment(payment.id());
+    Payment byReference = paymentLifecycleService.getPaymentByReference(reference);
+    assertEquals(PaymentStatus.COMPLETED, reloaded.status());
+    assertEquals(reloaded.id(), byReference.id());
+    assertEquals(new BigDecimal("202.50"), reloaded.totalAmount());
+    assertEquals(new BigDecimal("1.00"), reloaded.agentCommission());
+    assertEquals(3, reloaded.stateHistory().size());
+    assertEquals(3L, historyCount(payment.id()));
+  }
+
+  @Test
+  void returnsExistingPaymentWhenIdempotencyKeyIsReused() {
+    String key = idempotencyKey();
+    Payment first =
+        paymentLifecycleService.createPayment(
+            reference(), key, new BigDecimal("100.00"), new BigDecimal("2.50"), BigDecimal.ZERO);
+    Payment duplicate =
+        paymentLifecycleService.createPayment(
+            reference(), key, new BigDecimal("999.00"), new BigDecimal("5.00"), BigDecimal.ONE);
+
+    assertEquals(first.id(), duplicate.id());
+    assertEquals(first.paymentReference(), duplicate.paymentReference());
+    assertEquals(new BigDecimal("102.50"), duplicate.totalAmount());
+  }
+
+  @Test
+  void rejectsIllegalTransitionWithoutChangingPersistedPayment() {
+    Payment payment = createDefaultPayment();
+    UUID paymentId = payment.id();
+
+    assertThrows(
+        InvalidPaymentTransitionException.class,
+        () ->
+            paymentLifecycleService.transitionPayment(
+                paymentId, PaymentStatus.COMPLETED, "Cannot skip payment steps"));
+
+    Payment reloaded = paymentLifecycleService.getPayment(paymentId);
+    assertEquals(PaymentStatus.INITIATED, reloaded.status());
+    assertEquals(0L, historyCount(paymentId));
+  }
+
+  @Test
+  void rejectsTransitionAndLookupForUnknownPayment() {
+    UUID unknownPaymentId = UUID.randomUUID();
+
+    assertThrows(
+        NoSuchElementException.class,
+        () ->
+            paymentLifecycleService.transitionPayment(
+                unknownPaymentId, PaymentStatus.FUNDS_HELD, "Funds reserved"));
+    assertThrows(
+        NoSuchElementException.class, () -> paymentLifecycleService.getPayment(unknownPaymentId));
+    assertThrows(
+        NoSuchElementException.class,
+        () -> paymentLifecycleService.getPaymentByReference("LL-DOES-NOT-EXIST"));
+  }
+
+  @Test
+  void persistsFailureAndRefundAsSeparateTransitions() {
+    Payment payment = createDefaultPayment();
+
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.FUNDS_HELD, "Funds reserved");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.SENT_TO_BILLER, "Request dispatched");
+    paymentLifecycleService.transitionPayment(payment.id(), PaymentStatus.FAILED, "Biller refused");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.REFUNDED, "Hold released");
+
+    Payment reloaded = paymentLifecycleService.getPayment(payment.id());
+    assertEquals(PaymentStatus.REFUNDED, reloaded.status());
+    assertEquals(PaymentStatus.FAILED, reloaded.stateHistory().get(2).toStatus());
+    assertEquals(PaymentStatus.REFUNDED, reloaded.stateHistory().get(3).toStatus());
+    assertEquals(4L, historyCount(payment.id()));
+  }
+
+  @Test
+  void enforcesUnknownRetryLimitAndClearsScheduleOnResolution() {
+    Payment payment = createDefaultPayment();
+
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.FUNDS_HELD, "Funds reserved");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.SENT_TO_BILLER, "Request dispatched");
+
+    Payment unknown =
+        paymentLifecycleService.transitionPayment(
+            payment.id(), PaymentStatus.UNKNOWN, "Read timeout 10s");
+    assertNotNull(unknown.nextRetryAt());
+    assertEquals(0, unknown.retryCount());
+
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.UNKNOWN, "Retry 1 timeout");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.UNKNOWN, "Retry 2 timeout");
+    Payment thirdRetry =
+        paymentLifecycleService.transitionPayment(
+            payment.id(), PaymentStatus.UNKNOWN, "Retry 3 timeout");
+    assertEquals(3, thirdRetry.retryCount());
+    assertNull(thirdRetry.nextRetryAt());
+
+    UUID paymentId = payment.id();
+    assertThrows(
+        InvalidPaymentTransitionException.class,
+        () ->
+            paymentLifecycleService.transitionPayment(
+                paymentId, PaymentStatus.UNKNOWN, "Retry 4 exceeds max"));
+
+    Payment completed =
+        paymentLifecycleService.transitionPayment(
+            payment.id(), PaymentStatus.COMPLETED, "Callback confirmed settlement");
+    assertEquals(PaymentStatus.COMPLETED, completed.status());
+    assertNull(completed.nextRetryAt());
+  }
+
+  @Test
+  void serializesConcurrentTransitionsWithPessimisticLock() throws Exception {
+    Payment payment = createDefaultPayment();
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.FUNDS_HELD, "Funds reserved");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.SENT_TO_BILLER, "Request dispatched");
+
+    CountDownLatch startGate = new CountDownLatch(1);
+    int successCount = 0;
+    int invalidTransitionCount = 0;
+
+    try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+      Future<Throwable> completeFuture =
+          executor.submit(
+              () -> attemptTransition(startGate, payment.id(), PaymentStatus.COMPLETED));
+      Future<Throwable> failFuture =
+          executor.submit(() -> attemptTransition(startGate, payment.id(), PaymentStatus.FAILED));
+
+      startGate.countDown();
+
+      for (Future<Throwable> future : List.of(completeFuture, failFuture)) {
+        Throwable error = future.get(10, TimeUnit.SECONDS);
+        if (error == null) {
+          successCount++;
+        } else if (error instanceof InvalidPaymentTransitionException) {
+          invalidTransitionCount++;
+        } else {
+          throw new AssertionError("Unexpected exception during concurrent transition", error);
+        }
+      }
+    }
+
+    assertEquals(1, successCount);
+    assertEquals(1, invalidTransitionCount);
+    Payment reloaded = paymentLifecycleService.getPayment(payment.id());
+    assertEquals(3, reloaded.stateHistory().size());
+    assertEquals(3L, historyCount(payment.id()));
+  }
+
+  private Throwable attemptTransition(
+      CountDownLatch startGate, UUID paymentId, PaymentStatus targetStatus) {
+    try {
+      startGate.await(5, TimeUnit.SECONDS);
+      paymentLifecycleService.transitionPayment(
+          paymentId, targetStatus, "Concurrent callback " + targetStatus);
+      return null;
+    } catch (Throwable ex) {
+      return ex;
+    }
+  }
+
+  private Payment createDefaultPayment() {
+    return paymentLifecycleService.createPayment(
+        reference(),
+        idempotencyKey(),
+        new BigDecimal("100.00"),
+        new BigDecimal("2.50"),
+        BigDecimal.ZERO);
+  }
+
+  private long historyCount(UUID paymentId) {
+    Long count =
+        jdbcTemplate.queryForObject(
+            "select count(*) from payment_state_history where payment_id = ?",
+            Long.class,
+            paymentId);
+    return count == null ? 0 : count;
+  }
+
+  private String reference() {
+    return "LL-" + UUID.randomUUID();
+  }
+
+  private String idempotencyKey() {
+    return "idem-" + UUID.randomUUID();
+  }
+}

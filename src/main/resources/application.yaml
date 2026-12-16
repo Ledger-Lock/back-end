@@ -1,3 +1,12 @@
 spring:
   application:
     name: ledger-lock
+
+ledgerlock:
+  payment:
+    biller-timeout: 10s
+    unknown-max-retries: 3
+    unknown-retry-delays:
+      - 1m
+      - 5m
+      - 15m
