@@ -1,7 +1,9 @@
 package tech.eyadsharkawy.ledgerlock.fees;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -20,6 +22,7 @@ class FeeConfigurationTest {
           .withBean(Clock.class, () -> Clock.fixed(NOW, ZoneOffset.UTC))
           .withPropertyValues(
               "ledgerlock.fees.fixed-fee=2.50",
+              "ledgerlock.fees.agent-commission-rate=0.40",
               "ledgerlock.fees.mobile.percentage-rate=0.015",
               "ledgerlock.fees.mobile.minimum-fee=1.00",
               "ledgerlock.fees.internet.tier-threshold=100.00",
@@ -36,11 +39,23 @@ class FeeConfigurationTest {
           assertNull(context.getStartupFailure());
           FeeCalculator calculator = context.getBean(FeeCalculator.class);
 
-          FeeBreakdown quote =
-              calculator.calculate("ELEC-01", ServiceCategory.ELECTRICITY, new BigDecimal("75.00"));
+          FeeBreakdown promoQuote =
+              calculator.calculate(
+                  "ELEC-01", ServiceCategory.ELECTRICITY, new BigDecimal("75.00"), true);
 
-          assertEquals(new BigDecimal("0.00"), quote.serviceFee());
-          assertEquals(new BigDecimal("75.00"), quote.totalAmount());
+          assertEquals(new BigDecimal("0.00"), promoQuote.serviceFee());
+          assertEquals(new BigDecimal("0.00"), promoQuote.agentCommission());
+          assertEquals(new BigDecimal("75.00"), promoQuote.totalAmount());
+          assertTrue(promoQuote.promotionApplied());
+
+          FeeBreakdown agentQuote =
+              calculator.calculate(
+                  "ELECTROCO", ServiceCategory.ELECTRICITY, new BigDecimal("75.00"), true);
+
+          assertEquals(new BigDecimal("2.50"), agentQuote.serviceFee());
+          assertEquals(new BigDecimal("1.00"), agentQuote.agentCommission());
+          assertEquals(new BigDecimal("77.50"), agentQuote.totalAmount());
+          assertFalse(agentQuote.promotionApplied());
         });
   }
 }

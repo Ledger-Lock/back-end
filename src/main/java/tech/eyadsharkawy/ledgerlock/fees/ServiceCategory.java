@@ -4,6 +4,6 @@ package tech.eyadsharkawy.ledgerlock.fees;
 public enum ServiceCategory {
   ELECTRICITY,
   WATER,
-  MOBILE,
+  MOBILE_TOPUP,
   INTERNET
 }

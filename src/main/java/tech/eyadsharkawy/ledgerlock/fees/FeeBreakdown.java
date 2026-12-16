@@ -4,8 +4,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Objects;
 
-/** Immutable EGP fee quote for a bill inquiry. */
-public record FeeBreakdown(BigDecimal billAmount, BigDecimal serviceFee, boolean promotionApplied) {
+/** Immutable EGP fee quote for a bill inquiry or payment. */
+public record FeeBreakdown(
+    BigDecimal billAmount,
+    BigDecimal serviceFee,
+    BigDecimal agentCommission,
+    boolean promotionApplied) {
 
   private static final int MONEY_SCALE = 2;
 
@@ -13,6 +17,7 @@ public record FeeBreakdown(BigDecimal billAmount, BigDecimal serviceFee, boolean
   public FeeBreakdown {
     billAmount = normalize(billAmount, "billAmount");
     serviceFee = normalize(serviceFee, "serviceFee");
+    agentCommission = normalize(agentCommission, "agentCommission");
   }
 
   /** Returns the amount to collect from the customer, including the service fee. */

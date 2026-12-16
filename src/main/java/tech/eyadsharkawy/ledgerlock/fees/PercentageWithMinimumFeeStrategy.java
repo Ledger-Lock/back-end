@@ -6,7 +6,7 @@ import java.util.Set;
 
 final class PercentageWithMinimumFeeStrategy implements FeeStrategy {
 
-  private static final Set<ServiceCategory> CATEGORIES = Set.of(ServiceCategory.MOBILE);
+  private static final Set<ServiceCategory> CATEGORIES = Set.of(ServiceCategory.MOBILE_TOPUP);
   private static final int MONEY_SCALE = 2;
 
   private final BigDecimal percentageRate;

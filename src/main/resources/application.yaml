@@ -5,6 +5,7 @@ spring:
 ledgerlock:
   fees:
     fixed-fee: 2.50
+    agent-commission-rate: 0.40
     mobile:
       percentage-rate: 0.015
       minimum-fee: 1.00

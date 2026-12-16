@@ -140,10 +140,11 @@ classDiagram
 
     %% ================= FEES (STRATEGY) =================
     class FeeCalculator {
-        -List~FeeStrategy~ strategies
+        -Map~ServiceCategory, FeeStrategy~ strategies
         -PromotionService promotionService
+        -BigDecimal agentCommissionRate
         -Clock clock
-        +calculate(String billerCode, ServiceCategory category, BigDecimal billAmount) FeeBreakdown
+        +calculate(String billerCode, ServiceCategory category, BigDecimal billAmount, boolean isAgent) FeeBreakdown
     }
 
     class FeeStrategy {
@@ -158,7 +159,7 @@ classDiagram
         +calculate(BigDecimal billAmount) BigDecimal
     }
 
-    class PercentageWithMinFeeStrategy {
+    class PercentageWithMinimumFeeStrategy {
         -BigDecimal percentageRate
         -BigDecimal minimumFee
         +supportedCategories() Set~ServiceCategory~
@@ -169,11 +170,16 @@ classDiagram
         -BigDecimal tierThreshold
         -BigDecimal lowTierFee
         -BigDecimal highTierFee
-        +supports(ServiceCategory category) boolean
-        +computeFee(BigDecimal billAmount) BigDecimal
+        +supportedCategories() Set~ServiceCategory~
+        +calculate(BigDecimal billAmount) BigDecimal
     }
 
     class PromotionService {
+        <<interface>>
+        +hasActivePromotion(String billerCode, Instant instant) boolean
+    }
+
+    class ConfiguredPromotionService {
         -List~Promotion~ promotions
         +hasActivePromotion(String billerCode, Instant instant) boolean
     }
@@ -187,6 +193,7 @@ classDiagram
     class FeeBreakdown {
         -BigDecimal billAmount
         -BigDecimal serviceFee
+        -BigDecimal agentCommission
         -boolean promotionApplied
         +totalAmount() BigDecimal
     }
@@ -290,8 +297,12 @@ classDiagram
 
     FeeCalculator o--> "*" FeeStrategy
     FeeStrategy <|.. FixedFeeStrategy
-    FeeStrategy <|.. PercentageWithMinFeeStrategy
+    FeeStrategy <|.. PercentageWithMinimumFeeStrategy
     FeeStrategy <|.. TieredInternetFeeStrategy
+    FeeCalculator --> PromotionService
+    PromotionService <|.. ConfiguredPromotionService
+    ConfiguredPromotionService o--> "*" Promotion
+    FeeCalculator ..> FeeBreakdown
 
     BillerAdapterRegistry o--> "*" BillerAdapter
     BillerAdapter <|.. ElectroCoRestAdapter

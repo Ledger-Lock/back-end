@@ -16,12 +16,12 @@ class FeeConfiguration {
         properties.promotions().stream()
             .map(FeeProperties.PromotionProperties::toPromotion)
             .toList();
-    return new PromotionService(promotions);
+    return new ConfiguredPromotionService(promotions);
   }
 
   @Bean
   FeeCalculator feeCalculator(
-      FeeProperties properties, PromotionService promotionService, Clock paymentClock) {
+      FeeProperties properties, PromotionService promotionService, Clock clock) {
     FeeProperties.Mobile mobile = properties.mobile();
     FeeProperties.Internet internet = properties.internet();
     return new FeeCalculator(
@@ -31,6 +31,7 @@ class FeeConfiguration {
             new TieredInternetFeeStrategy(
                 internet.tierThreshold(), internet.lowTierFee(), internet.highTierFee())),
         promotionService,
-        paymentClock);
+        properties.agentCommissionRate(),
+        clock);
   }
 }

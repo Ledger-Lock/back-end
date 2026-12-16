@@ -6,13 +6,18 @@ import java.util.List;
 import java.util.Objects;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-/** Externalized fee tiers and biller promotion windows. */
+/** Externalized fee tiers, agent commission rate, and biller promotion windows. */
 @ConfigurationProperties(prefix = "ledgerlock.fees")
 record FeeProperties(
-    BigDecimal fixedFee, Mobile mobile, Internet internet, List<PromotionProperties> promotions) {
+    BigDecimal fixedFee,
+    BigDecimal agentCommissionRate,
+    Mobile mobile,
+    Internet internet,
+    List<PromotionProperties> promotions) {
 
   FeeProperties {
     positive(fixedFee, "fixedFee");
+    rate(agentCommissionRate, "agentCommissionRate");
     Objects.requireNonNull(mobile, "mobile fee configuration must not be null");
     Objects.requireNonNull(internet, "internet fee configuration must not be null");
     promotions = promotions == null ? List.of() : List.copyOf(promotions);
@@ -20,12 +25,7 @@ record FeeProperties(
 
   record Mobile(BigDecimal percentageRate, BigDecimal minimumFee) {
     Mobile {
-      if (percentageRate == null
-          || percentageRate.compareTo(BigDecimal.ZERO) <= 0
-          || percentageRate.compareTo(BigDecimal.ONE) > 0) {
-        throw new IllegalArgumentException(
-            "mobile.percentageRate must be greater than 0 and at most 1");
-      }
+      rate(percentageRate, "mobile.percentageRate");
       positive(minimumFee, "mobile.minimumFee");
     }
   }
@@ -43,7 +43,7 @@ record FeeProperties(
 
   record PromotionProperties(String billerCode, Instant startsAt, Instant endsAt) {
     PromotionProperties {
-      new Promotion(billerCode, startsAt, endsAt);
+      billerCode = Promotion.validateAndNormalizeBillerCode(billerCode, startsAt, endsAt);
     }
 
     Promotion toPromotion() {
@@ -54,6 +54,14 @@ record FeeProperties(
   private static void positive(BigDecimal value, String name) {
     if (value == null || value.compareTo(BigDecimal.ZERO) <= 0) {
       throw new IllegalArgumentException(name + " must be positive");
+    }
+  }
+
+  private static void rate(BigDecimal value, String name) {
+    if (value == null
+        || value.compareTo(BigDecimal.ZERO) <= 0
+        || value.compareTo(BigDecimal.ONE) > 0) {
+      throw new IllegalArgumentException(name + " must be greater than 0 and at most 1");
     }
   }
 }
