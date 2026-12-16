@@ -92,7 +92,7 @@ backend must guarantee strict financial correctness:
   `idempotencyKey` to return the original result so that slow networks never cause double charges.
     - **Given** a payment request with an `idempotencyKey` that has already been processed, **When** an identical
       request arrives again, **Then** the system returns the stored original payment response without creating a second
-      hold or calling the biller again.
+      hold or calling the biller again. Reusing the key with different request data is rejected as a conflict.
 - **FR-11 [Must] Strict Payment State Machine:** As a system architect, I want payments to transition only through valid
   states (`INITIATED`, `FUNDS_HELD`, `SENT_TO_BILLER`, `COMPLETED`, `FAILED`, `UNKNOWN`, `REFUNDED`) so that money
   states remain consistent.
@@ -123,8 +123,9 @@ backend must guarantee strict financial correctness:
 ### Fees, Commissions & Fraud Rules
 
 - **FR-16 [Must] Configurable Fee & Promotion Engine:** As a product owner, I want fees calculated by service rules
-  (2.50 EGP fixed for electricity/water; 1.5% min 1 EGP for mobile; tiered 2 EGP / 4 EGP for internet) with 0 EGP during
-  active biller promotions.
+  (2.50 EGP fixed for electricity/water; 1.5% min 1 EGP for mobile; 2 EGP for internet bills up to 100 EGP and 4 EGP
+  above 100 EGP) with 0 EGP during active biller promotions. The internet threshold and all fee values are externalized
+  in configuration.
     - **Given** a bill payment during an active promotion window for that biller, **When** the fee is calculated,
       **Then** the service fee evaluates to `0.00` EGP; otherwise, the service-specific formula applies with `HALF_UP`
       decimal rounding.

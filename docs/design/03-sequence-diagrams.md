@@ -17,10 +17,13 @@ sequenceDiagram
 
     Caller ->> Ctrl: POST /api/v1/payments<br/>(Idempotency-Key, billerCode, customerRef, billAmount)
     Ctrl ->> PaySvc: initiatePayment(command, actorId)
-    PaySvc ->> PaySvc: Check idempotencyKey in payments table
+    PaySvc ->> PaySvc: Acquire transaction-scoped lock for idempotencyKey
+    PaySvc ->> PaySvc: Load payment and compare request data
 
-    alt Idempotency-Key already exists
+    alt Existing key and identical request
         PaySvc -->> Ctrl: Return stored original PaymentResponse (200 OK)
+    else Existing key and different request
+        PaySvc -->> Ctrl: 409 Conflict (idempotency key already used)
     else New Idempotency-Key
         PaySvc ->> Fraud: evaluate(user, billAmount, dailyPaidTotal, recentCount)
         alt Fraud Rule Violated (Blocked / Velocity / Single or Daily Limit)
@@ -29,7 +32,13 @@ sequenceDiagram
             PaySvc -->> Ctrl: 422 Unprocessable Entity (Rejection Reason)
         else Fraud Passed
             PaySvc ->> Fee: calculate(billerCode, category, billAmount, isAgent)
-            Fee -->> PaySvc: FeeBreakdown(serviceFee, totalAmount, agentCommission)
+            Fee ->> Fee: Check active promotion for biller and current time
+            alt Active promotion
+                Fee -->> PaySvc: FeeBreakdown(serviceFee=0.00, totalAmount, agentCommission=0.00)
+            else No active promotion
+                Fee ->> Fee: Apply category fee strategy and HALF_UP rounding
+                Fee -->> PaySvc: FeeBreakdown(serviceFee, totalAmount, agentCommission)
+            end
 
             Note over PaySvc, Audit: Atomic TX 1 — Lock Wallet, Hold Funds & Persist SENT_TO_BILLER
             PaySvc ->> WalletRepo: findByUserIdForUpdate(payerUserId)
