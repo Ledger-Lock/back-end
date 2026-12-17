@@ -96,7 +96,7 @@ class NotificationKafkaIntegrationTests {
   }
 
   @Test
-  void marksSmsUndeliveredAfterThreeFailuresWithoutRollingBackCompletedPayment() throws Exception {
+  void marksSmsUndeliveredAfterThreeFailuresWithoutRollingBackCompletedPayment() {
     smsDispatcher.setSimulateOutage(true);
     UUID customerId = UUID.randomUUID();
     authenticate(customerId, "ROLE_CUSTOMER");
@@ -128,26 +128,27 @@ class NotificationKafkaIntegrationTests {
               assertEquals(2, views.size());
             });
 
-    for (int i = 0; i < 3; i++) {
-      Thread.sleep(15);
-      retryScheduler.retryDueNotifications();
-    }
-
-    List<NotificationView> finalViews = notificationService.findByPaymentReference(ref);
-    NotificationView sms =
-        finalViews.stream()
-            .filter(v -> v.channel() == NotificationChannel.SMS)
-            .findFirst()
-            .orElseThrow();
-    NotificationView push =
-        finalViews.stream()
-            .filter(v -> v.channel() == NotificationChannel.PUSH)
-            .findFirst()
-            .orElseThrow();
-
-    assertEquals(NotificationStatus.UNDELIVERED, sms.status());
-    assertEquals(3, sms.attemptCount());
-    assertEquals(NotificationStatus.SENT, push.status());
+    await()
+        .atMost(Duration.ofSeconds(10))
+        .pollInterval(Duration.ofMillis(25))
+        .untilAsserted(
+            () -> {
+              retryScheduler.retryDueNotifications();
+              List<NotificationView> finalViews = notificationService.findByPaymentReference(ref);
+              NotificationView sms =
+                  finalViews.stream()
+                      .filter(v -> v.channel() == NotificationChannel.SMS)
+                      .findFirst()
+                      .orElseThrow();
+              NotificationView push =
+                  finalViews.stream()
+                      .filter(v -> v.channel() == NotificationChannel.PUSH)
+                      .findFirst()
+                      .orElseThrow();
+              assertEquals(NotificationStatus.UNDELIVERED, sms.status());
+              assertEquals(3, sms.attemptCount());
+              assertEquals(NotificationStatus.SENT, push.status());
+            });
   }
 
   private static void authenticate(UUID actorId, String role) {

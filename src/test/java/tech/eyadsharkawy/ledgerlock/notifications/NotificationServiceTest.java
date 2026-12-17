@@ -63,8 +63,6 @@ class NotificationServiceTest {
             "Payment LL-N-1 completed",
             NOW);
     when(repository.saveAndFlush(any(NotificationEntity.class))).thenReturn(smsEntity, pushEntity);
-    when(repository.findById(smsEntity.id())).thenReturn(Optional.of(smsEntity));
-    when(repository.findById(pushEntity.id())).thenReturn(Optional.of(pushEntity));
     when(repository.findByPaymentReferenceOrderByCreatedAtAsc("LL-N-1"))
         .thenReturn(List.of(smsEntity, pushEntity));
 

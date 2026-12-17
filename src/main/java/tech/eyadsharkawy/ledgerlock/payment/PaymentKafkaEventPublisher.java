@@ -105,7 +105,7 @@ class PaymentKafkaEventPublisher {
       kafkaTemplate
           .send(topic, message.paymentReference(), payload)
           .whenComplete(
-              (result, ex) -> {
+              (_, ex) -> {
                 if (ex != null) {
                   log.error(
                       "Failed to publish {} for payment {} to Kafka topic {}",

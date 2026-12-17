@@ -62,7 +62,7 @@ public class NotificationService {
               repository.saveAndFlush(
                   NotificationEntity.create(
                       userId, paymentReference, eventType, channel, payload, now));
-          dispatchNotification(saved.id());
+          dispatchEntity(saved);
         } catch (DataIntegrityViolationException ex) {
           log.debug(
               "Duplicate notification skipped for {} ({}/{})",
@@ -79,6 +79,10 @@ public class NotificationService {
   @Transactional
   public void dispatchNotification(UUID notificationId) {
     NotificationEntity entity = repository.findById(notificationId).orElse(null);
+    dispatchEntity(entity);
+  }
+
+  private void dispatchEntity(NotificationEntity entity) {
     if (entity == null || entity.status() != NotificationStatus.PENDING) {
       return;
     }
