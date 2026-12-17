@@ -1,5 +1,6 @@
 package tech.eyadsharkawy.ledgerlock;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
@@ -17,11 +18,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 class ModularArchitectureTest {
 
   @ArchTest
-  static final ArchRule modulesMustBeFreeOfCycles =
+  static final ArchRule MODULES_MUST_BE_FREE_OF_CYCLES =
       slices().matching("tech.eyadsharkawy.ledgerlock.(*)..").should().beFreeOfCycles();
 
   @ArchTest
-  static final ArchRule integrationMustNotDependOnDownstreamBusinessModules =
+  static final ArchRule INTEGRATION_MUST_NOT_DEPEND_ON_DOWNSTREAM_BUSINESS_MODULES =
       noClasses()
           .that()
           .resideInAPackage("..integration..")
@@ -31,7 +32,7 @@ class ModularArchitectureTest {
               "..payment..", "..accounts..", "..notifications..", "..reconciliation..");
 
   @ArchTest
-  static final ArchRule accountsMustRemainIndependentOfHigherLevelModules =
+  static final ArchRule ACCOUNTS_MUST_REMAIN_INDEPENDENT_OF_HIGHER_LEVEL_MODULES =
       noClasses()
           .that()
           .resideInAPackage("..accounts..")
@@ -41,16 +42,17 @@ class ModularArchitectureTest {
               "..payment..", "..integration..", "..notifications..", "..reconciliation..");
 
   @ArchTest
-  static final ArchRule notificationsMustStayDecoupledFromIntegrationReconciliationAndAccounts =
-      noClasses()
-          .that()
-          .resideInAPackage("..notifications..")
-          .should()
-          .dependOnClassesThat()
-          .resideInAnyPackage("..integration..", "..reconciliation..", "..accounts..");
+  static final ArchRule
+      NOTIFICATIONS_MUST_STAY_DECOUPLED_FROM_INTEGRATION_RECONCILIATION_AND_ACCOUNTS =
+          noClasses()
+              .that()
+              .resideInAPackage("..notifications..")
+              .should()
+              .dependOnClassesThat()
+              .resideInAnyPackage("..integration..", "..reconciliation..", "..accounts..");
 
   @ArchTest
-  static final ArchRule reconciliationMustNotDependOnIntegrationNotificationsOrAccounts =
+  static final ArchRule RECONCILIATION_MUST_NOT_DEPEND_ON_INTEGRATION_NOTIFICATIONS_OR_ACCOUNTS =
       noClasses()
           .that()
           .resideInAPackage("..reconciliation..")
@@ -59,8 +61,8 @@ class ModularArchitectureTest {
           .resideInAnyPackage("..integration..", "..notifications..", "..accounts..");
 
   @ArchTest
-  static final ArchRule entitiesAndRepositoriesMustBePackagePrivate =
-      com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes()
+  static final ArchRule ENTITIES_AND_REPOSITORIES_MUST_BE_PACKAGE_PRIVATE =
+      classes()
           .that()
           .areAnnotatedWith(Entity.class)
           .or()
@@ -69,7 +71,7 @@ class ModularArchitectureTest {
           .notBePublic();
 
   @ArchTest
-  static final ArchRule moneyModulesMustNeverUseFloatingPointFields =
+  static final ArchRule MONEY_MODULES_MUST_NEVER_USE_FLOATING_POINT_FIELDS =
       fields()
           .that()
           .areDeclaredInClassesThat()

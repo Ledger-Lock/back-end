@@ -41,7 +41,7 @@ export default function () {
     'X-Actor-Role': 'CUSTOMER',
   };
   if (__ENV.BEARER_TOKEN) {
-    headers['Authorization'] = `Bearer ${__ENV.BEARER_TOKEN}`;
+    headers.Authorization = `Bearer ${__ENV.BEARER_TOKEN}`;
   }
 
   const payload = JSON.stringify({

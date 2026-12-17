@@ -311,19 +311,21 @@ class EndToEndPaymentFlowTests extends AbstractMockServerTest {
         .untilAsserted(
             () -> assertEquals(2, notificationService.findByPaymentReference(ref).size()));
 
-    for (int i = 0; i < 3; i++) {
-      Thread.sleep(15);
-      notificationRetryScheduler.retryDueNotifications();
-    }
-
-    List<NotificationView> views = notificationService.findByPaymentReference(ref);
-    NotificationView sms =
-        views.stream()
-            .filter(v -> v.channel() == NotificationChannel.SMS)
-            .findFirst()
-            .orElseThrow();
-    assertEquals(NotificationStatus.UNDELIVERED, sms.status());
-    assertEquals(3, sms.attemptCount());
+    await()
+        .atMost(Duration.ofSeconds(10))
+        .pollInterval(Duration.ofMillis(25))
+        .untilAsserted(
+            () -> {
+              notificationRetryScheduler.retryDueNotifications();
+              List<NotificationView> views = notificationService.findByPaymentReference(ref);
+              NotificationView sms =
+                  views.stream()
+                      .filter(v -> v.channel() == NotificationChannel.SMS)
+                      .findFirst()
+                      .orElseThrow();
+              assertEquals(NotificationStatus.UNDELIVERED, sms.status());
+              assertEquals(3, sms.attemptCount());
+            });
 
     mvc.perform(get("/api/v1/payments/" + ref))
         .andExpect(status().isOk())
