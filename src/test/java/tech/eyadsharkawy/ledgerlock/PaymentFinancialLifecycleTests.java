@@ -203,9 +203,128 @@ class PaymentFinancialLifecycleTests {
     assertEquals(
         1L,
         countForPayment("REFUND", "PLATFORM_FEE_REVENUE", started.payment().paymentReference()));
+    assertEquals(
+        1L, countAuditAction("PAYMENT_REFUND_REQUESTED", started.payment().paymentReference()));
+    assertEquals(
+        1L, countAuditAction("PAYMENT_REFUND_APPROVED", started.payment().paymentReference()));
     assertEquals(1, eventRecorder.refundRequested().size());
     assertEquals(0, eventRecorder.refundRejected().size());
     assertEquals(1, eventRecorder.refunded().size());
+  }
+
+  @Test
+  void rejectRefundRequestRequiresRefundRequestedStateAndValidReasons() {
+    UUID customerId = createAccount(AccountRole.CUSTOMER);
+    UUID supportId = createAccount(AccountRole.SUPPORT);
+    authenticate(customerId, AccountRole.CUSTOMER);
+    accountsService.creditTopUp(
+        customerId, new BigDecimal("100.00"), "TOPUP-REJECT-GUARD", TOP_UP_REASON);
+    PaymentExecutionResult started =
+        paymentExecutionService.startPayment(request(customerId, customerId, "idem-reject-guard"));
+    UUID paymentId = started.payment().id();
+    String paymentReference = started.payment().paymentReference();
+    paymentExecutionService.markSentToBiller(paymentId);
+
+    authenticate(supportId, AccountRole.SUPPORT);
+    assertThrows(
+        InvalidPaymentTransitionException.class,
+        () -> paymentExecutionService.rejectRefundRequest(paymentId, "Not requested yet"));
+    assertEquals(
+        PaymentStatus.SENT_TO_BILLER, paymentLifecycleService.getPayment(paymentId).status());
+    assertEquals(new BigDecimal("52.50"), accountsService.getWallet(customerId).heldBalance());
+    assertEquals(0L, countAuditAction("PAYMENT_REFUND_REJECTED", paymentReference));
+    assertTrue(eventRecorder.refundRejected().isEmpty());
+
+    paymentExecutionService.markUnknown(paymentId, "Biller timeout");
+    assertThrows(
+        InvalidPaymentTransitionException.class,
+        () -> paymentExecutionService.rejectRefundRequest(paymentId, "Still unknown"));
+    assertEquals(PaymentStatus.UNKNOWN, paymentLifecycleService.getPayment(paymentId).status());
+    assertEquals(new BigDecimal("52.50"), accountsService.getWallet(customerId).heldBalance());
+
+    paymentExecutionService.complete(paymentId, BILLER_CONFIRMED_REASON);
+    assertThrows(
+        InvalidPaymentTransitionException.class,
+        () -> paymentExecutionService.rejectRefundRequest(paymentId, "Already completed"));
+
+    authenticate(customerId, AccountRole.CUSTOMER);
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> paymentExecutionService.requestRefund(paymentId, "   "));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> paymentExecutionService.requestRefund(paymentId, null));
+
+    paymentExecutionService.requestRefund(paymentId, "Duplicate bill");
+    assertThrows(
+        InvalidPaymentTransitionException.class,
+        () -> paymentExecutionService.requestRefund(paymentId, "Different reason"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> paymentExecutionService.requestRefund(paymentId, "  "));
+
+    authenticate(supportId, AccountRole.SUPPORT);
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> paymentExecutionService.rejectRefundRequest(paymentId, "   "));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> paymentExecutionService.rejectRefundRequest(paymentId, null));
+    assertEquals(
+        PaymentStatus.REFUND_REQUESTED, paymentLifecycleService.getPayment(paymentId).status());
+  }
+
+  @Test
+  void rejectsSupportRefundApprovalOnFailedHoldReleasePayment() {
+    UUID customerId = createAccount(AccountRole.CUSTOMER);
+    UUID supportId = createAccount(AccountRole.SUPPORT);
+    authenticate(customerId, AccountRole.CUSTOMER);
+    accountsService.creditTopUp(
+        customerId, new BigDecimal("100.00"), "TOPUP-FAILED-REFUND", TOP_UP_REASON);
+    PaymentExecutionResult started =
+        paymentExecutionService.startPayment(request(customerId, customerId, "idem-failed-refund"));
+    UUID paymentId = started.payment().id();
+    paymentExecutionService.markSentToBiller(paymentId);
+    paymentExecutionService.fail(paymentId, "Biller refused");
+
+    authenticate(supportId, AccountRole.SUPPORT);
+    assertThrows(
+        InvalidPaymentTransitionException.class,
+        () ->
+            paymentExecutionService.refundCompleted(paymentId, "Should not replay failed release"));
+  }
+
+  @Test
+  void refundRequestPreservesDailyLimitAndBlocksAgentInitiator() {
+    UUID customerId = createAccount(AccountRole.CUSTOMER);
+    UUID agentId = createAccount(AccountRole.AGENT);
+    authenticate(customerId, AccountRole.CUSTOMER);
+    accountsService.creditTopUp(
+        customerId, new BigDecimal("10000.00"), "TOPUP-REFUND-DAILY", TOP_UP_REASON);
+
+    authenticate(agentId, AccountRole.AGENT);
+    PaymentExecutionResult started =
+        paymentExecutionService.startPayment(
+            requestWithAmount(customerId, agentId, "idem-refund-daily-1", "4800.00"));
+    UUID paymentId = started.payment().id();
+    paymentExecutionService.markSentToBiller(paymentId);
+    paymentExecutionService.complete(paymentId, BILLER_CONFIRMED_REASON);
+
+    assertThrows(
+        AccessDeniedException.class,
+        () -> paymentExecutionService.requestRefund(paymentId, "Agent cannot request"));
+
+    authenticate(customerId, AccountRole.CUSTOMER);
+    Payment requested = paymentExecutionService.requestRefund(paymentId, "Customer dispute");
+    assertEquals(PaymentStatus.REFUND_REQUESTED, requested.status());
+
+    PaymentExecutionResult overLimit =
+        paymentExecutionService.startPayment(
+            requestWithAmount(customerId, customerId, "idem-refund-daily-2", "201.00"));
+    assertEquals(PaymentStatus.REJECTED, overLimit.payment().status());
+    assertEquals(
+        FraudRejectionCode.DAILY_LIMIT_EXCEEDED, overLimit.rejection().orElseThrow().code());
+    assertEquals(new BigDecimal("0.00"), accountsService.getWallet(customerId).heldBalance());
   }
 
   @Test

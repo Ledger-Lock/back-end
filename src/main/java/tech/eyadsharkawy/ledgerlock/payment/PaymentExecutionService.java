@@ -171,6 +171,7 @@ public class PaymentExecutionService {
         payment.paymentReference(),
         intent.billerCode(),
         () -> {
+          requireNonBlankReason(reason, "Refund request reason must not be blank");
           if (payment.status() == PaymentStatus.REFUND_REQUESTED) {
             PaymentStateTransition latest = payment.stateHistory().getLast();
             if (latest.fromStatus() == PaymentStatus.COMPLETED && latest.reason().equals(reason)) {
@@ -201,6 +202,10 @@ public class PaymentExecutionService {
         payment.paymentReference(),
         intent.billerCode(),
         () -> {
+          if (payment.status() != PaymentStatus.REFUND_REQUESTED) {
+            throw new InvalidPaymentTransitionException(payment.status(), PaymentStatus.COMPLETED);
+          }
+          requireNonBlankReason(reason, "Refund rejection reason must not be blank");
           Payment rejected =
               paymentLifecycleService.transitionPayment(paymentId, PaymentStatus.COMPLETED, reason);
           auditService.log(
@@ -252,7 +257,6 @@ public class PaymentExecutionService {
     Instant now = clock.instant();
     PaymentAccountingDay accountingDay =
         PaymentAccountingDay.containing(now, fraudProperties.accountingZone());
-    accountsService.lockWalletForPaymentReview(request.payerUserId());
     PaymentRiskContext context =
         new PaymentRiskContext(
             request.payerUserId(),
@@ -372,14 +376,15 @@ public class PaymentExecutionService {
   private PaymentExecutionResult refundInTransaction(
       Payment payment, PaymentIntentEntity intent, String reason) {
     if (payment.status() == PaymentStatus.REFUNDED) {
-      return result(payment, true, null);
+      if (wasRefundedFromRequest(payment)) {
+        return result(payment, true, null);
+      }
+      throw new InvalidPaymentTransitionException(payment.status(), PaymentStatus.REFUNDED);
     }
     if (payment.status() != PaymentStatus.REFUND_REQUESTED) {
       throw new InvalidPaymentTransitionException(payment.status(), PaymentStatus.REFUNDED);
     }
-    if (reason == null || reason.isBlank()) {
-      throw new IllegalArgumentException("Refund reason must not be blank");
-    }
+    requireNonBlankReason(reason, "Refund reason must not be blank");
     boolean hasAgentCommission =
         payment.agentCommission().signum() > 0
             && !intent.initiatedByUserId().equals(intent.payerUserId());
@@ -522,6 +527,17 @@ public class PaymentExecutionService {
       restoreMdc(MDC_PAYMENT_REFERENCE, previousReference);
       restoreMdc(MDC_BILLER_CODE, previousBiller);
     }
+  }
+
+  private static void requireNonBlankReason(String reason, String message) {
+    if (reason == null || reason.isBlank()) {
+      throw new IllegalArgumentException(message);
+    }
+  }
+
+  private static boolean wasRefundedFromRequest(Payment payment) {
+    return !payment.stateHistory().isEmpty()
+        && payment.stateHistory().getLast().fromStatus() == PaymentStatus.REFUND_REQUESTED;
   }
 
   private static void restoreMdc(String key, String value) {
