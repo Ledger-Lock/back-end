@@ -445,6 +445,8 @@ class AccountsServiceImpl implements AccountsService {
     accountRepository.save(account);
     auditService.log("ACCOUNT_VERIFICATION_UPGRADED", ENTITY_TYPE_USER, userId.toString(), reason);
     return account.toProfile();
+  }
+
   @Transactional(readOnly = true)
   public List<LedgerEntry> getEntriesForPaymentReference(String paymentReference) {
     if (paymentReference == null || paymentReference.isBlank()) {

@@ -191,7 +191,6 @@ class WalletTest {
         () -> emptyWallet.reverseCommission(extraScale, "PAY-4", "Extra scale", NOW));
   }
 
-
   @Test
   void invalidMovementMetadataDoesNotChangeWalletBalancesOrHistory() {
     Wallet wallet = new Wallet(UUID.randomUUID());

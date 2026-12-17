@@ -450,12 +450,12 @@ class AccountLedgerPersistenceTests {
   }
 
   @Test
-  void verifiesV7MigrationAndUniquePartialIndexesOnUsers() {
-    Long v7SuccessCount =
+  void verifiesV8MigrationAndUniquePartialIndexesOnUsers() {
+    Long v8SuccessCount =
         jdbcTemplate.queryForObject(
-            "select count(*) from flyway_schema_history where version = '7' and success = true",
+            "select count(*) from flyway_schema_history where version = '8' and success = true",
             Long.class);
-    assertEquals(1L, v7SuccessCount);
+    assertEquals(1L, v8SuccessCount);
 
     Map<String, Object> systemUser =
         jdbcTemplate.queryForMap(
@@ -473,7 +473,7 @@ class AccountLedgerPersistenceTests {
     authenticate(legacyTwo, "ROLE_CUSTOMER");
     accountsService.registerAccount(legacyTwo, AccountRole.CUSTOMER, VerificationLevel.BASIC);
 
-    String uniqueEmail = "v7-" + UUID.randomUUID() + "@example.com";
+    String uniqueEmail = "v8-" + UUID.randomUUID() + "@example.com";
     String uniquePhone =
         "+2011" + Math.abs(UUID.randomUUID().getMostSignificantBits() % 100000000L);
     UUID firstId = UUID.randomUUID();

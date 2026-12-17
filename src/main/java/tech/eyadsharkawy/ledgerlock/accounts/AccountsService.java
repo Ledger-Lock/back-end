@@ -75,6 +75,7 @@ public interface AccountsService {
 
   /** Upgrades an account from BASIC to VERIFIED and writes an immutable audit record. */
   AccountProfile upgradeVerification(UUID userId, String reason);
+
   /** Returns immutable ledger movements recorded for a payment reference in chronological order. */
   List<LedgerEntry> getEntriesForPaymentReference(String paymentReference);
 }
