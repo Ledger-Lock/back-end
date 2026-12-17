@@ -117,7 +117,7 @@ erDiagram
         numeric service_fee "NUMERIC(19,2)"
         numeric total_amount "NUMERIC(19,2)"
         numeric agent_commission "NUMERIC(19,2)"
-        varchar status "INITIATED..REFUNDED"
+        varchar status "INITIATED..REFUND_REQUESTED..REFUNDED"
         varchar biller_transaction_id
         int retry_count
         timestamptz next_retry_at

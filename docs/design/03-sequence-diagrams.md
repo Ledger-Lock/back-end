@@ -162,12 +162,23 @@ sequenceDiagram
         PaySvc -->> Ctrl: 400 Bad Request / PaymentResponse(status=REFUNDED, reason="INVALID_METER")
         Ctrl -->> Caller: PaymentResponse (funds restored to availableBalance)
 
-    else Scenario B: Support-Approved Post-Completion Refund (FR-27)
-        Note over Caller, Notif: Support reviews customer claim and approves refund for COMPLETED payment
-        Caller ->> Ctrl: POST /api/v1/support/payments/{paymentRef}/refund<br/>(reason, supportActorId)
-        Ctrl ->> PaySvc: approveRefund(paymentRef, supportActorId, reason)
-        PaySvc ->> PaySvc: Lock Payment (status must be COMPLETED)
+    else Scenario B: Payer Requests Post-Completion Refund (FR-27)
+        Caller ->> Ctrl: POST /api/v1/payments/{paymentRef}/refund-requests<br/>(reason)
+        Ctrl ->> PaySvc: requestRefund(paymentRef, payerActorId, reason)
+        PaySvc ->> PaySvc: Lock Payment (status must be COMPLETED; actor must be payer)
+        PaySvc ->> PaySvc: payment.transitionTo(REFUND_REQUESTED, reason)
+        PaySvc ->> Audit: record(payerActorId, "PAYMENT_REFUND_REQUESTED", paymentRef)
+        Note over PaySvc, Audit: No money moves while a refund request is pending
 
+        Caller ->> Ctrl: Support approves or rejects refund request<br/>(decisionReason)
+        Ctrl ->> PaySvc: approveRefund or rejectRefundRequest(paymentRef, supportActorId, decisionReason)
+        PaySvc ->> PaySvc: Lock Payment (status must be REFUND_REQUESTED)
+
+        alt Support rejects refund request
+            PaySvc ->> PaySvc: payment.transitionTo(COMPLETED, decisionReason)
+            PaySvc ->> Audit: record(supportActorId, "PAYMENT_REFUND_REJECTED", paymentRef)
+            PaySvc -->> Ctrl: Refund rejected; payment remains COMPLETED
+        else Support approves refund request
         Note over PaySvc, Audit: Atomic TX — Compensating Wallet Credit & State Transition
         PaySvc ->> WalletRepo: findByUserIdForUpdate(payerUserId)
         WalletRepo -->> PaySvc: Locked Customer Wallet
@@ -179,13 +190,14 @@ sequenceDiagram
             PaySvc ->> PaySvc: agentWallet.debit(commissionAmount, COMMISSION_REVERSAL)
             PaySvc ->> PaySvc: Append LedgerEntry(COMMISSION_REVERSAL, amount=commissionAmount)
         end
-        PaySvc ->> PaySvc: payment.transitionTo(REFUNDED, reason)
-        PaySvc ->> Audit: record(supportActorId, "SUPPORT_REFUND_APPROVED", paymentRef)
+        PaySvc ->> PaySvc: payment.transitionTo(REFUNDED, decisionReason)
+        PaySvc ->> Audit: record(supportActorId, "PAYMENT_REFUND_APPROVED", paymentRef)
         PaySvc ->> Events: publishEvent(PaymentRefundedEvent(paymentRef))
 
         Events ->> Notif: onPaymentRefunded(event)
         Notif ->> Notif: Dispatch refund receipt SMS & Push notification
         PaySvc -->> Ctrl: 200 OK (RefundConfirmationResponse)
         Ctrl -->> Caller: 200 OK (Refund Completed)
+        end
     end
 ```

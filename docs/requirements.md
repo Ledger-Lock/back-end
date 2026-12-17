@@ -94,10 +94,13 @@ backend must guarantee strict financial correctness:
       request arrives again, **Then** the system returns the stored original payment response without creating a second
       hold or calling the biller again. Reusing the key with different request data is rejected as a conflict.
 - **FR-11 [Must] Strict Payment State Machine:** As a system architect, I want payments to transition only through valid
-  states (`INITIATED`, `FUNDS_HELD`, `SENT_TO_BILLER`, `COMPLETED`, `FAILED`, `UNKNOWN`, `REFUNDED`) so that money
+  states (`INITIATED`, `FUNDS_HELD`, `SENT_TO_BILLER`, `COMPLETED`, `FAILED`, `UNKNOWN`, `REFUND_REQUESTED`,
+  `REFUNDED`) so that money
   states remain consistent.
-    - **Given** a payment in state `COMPLETED`, `REJECTED`, or `REFUNDED`, **When** any component attempts another state
-      transition, **Then** the domain model rejects the transition with an invalid state transition error.
+    - **Given** a payment in state `COMPLETED`, **When** its payer requests a refund, **Then** it moves to
+      `REFUND_REQUESTED`; only support may return it to `COMPLETED` or approve it to `REFUNDED`.
+    - **Given** a payment in state `REJECTED` or `REFUNDED`, **When** any component attempts another state transition,
+      **Then** the domain model rejects the transition with an invalid state transition error.
 - **FR-12 [Must] Fund Hold & Failure Release:** As a customer, I want my funds held before calling the biller and
   automatically released if the biller refuses so that I never lose money on failed bills.
     - **Given** a payment in `SENT_TO_BILLER` with funds held, **When** the biller returns an explicit refusal error,
@@ -176,9 +179,15 @@ backend must guarantee strict financial correctness:
     - **Given** a settlement file listing a payment as settled that LedgerLock recorded as `FAILED` (or missing),
       **When** reconciliation runs, **Then** the mismatch is flagged in the reconciliation report for support review.
 - **FR-27 [Could] Post-Completion Refund Workflow:** As a customer, I want to request a refund on a completed payment
-  that a support employee can approve.
-    - **Given** a `COMPLETED` payment with an approved support refund request, **When** support approves the refund,
-      **Then** a compensating credit ledger entry returns the funds to the customer's wallet.
+  that a support employee can approve or reject.
+    - **Given** a `COMPLETED` payment, **When** its payer requests a refund, **Then** the payment enters
+      `REFUND_REQUESTED` without moving funds.
+    - **Given** a `REFUND_REQUESTED` payment, **When** support rejects it with a reason, **Then** the payment returns to
+      `COMPLETED` and no financial ledger entries are posted.
+    - **Given** a `REFUND_REQUESTED` payment, **When** support approves it with a reason, **Then** the payment enters
+      `REFUNDED` and compensating ledger entries credit the payer, reverse fee revenue, and recover agent commission.
+    - **Given** a payment in any other state, **When** a refund is requested, **Then** the state machine rejects it and
+      no financial ledger entries are posted.
 - **FR-28 [Could] Admin Daily Totals Dashboard:** As an admin, I want to view daily aggregated counts and amounts for
   payments, fees earned, commissions paid, and failures per biller.
     - **Given** a target date, **When** the admin requests the daily summary endpoint, **Then** the system returns total

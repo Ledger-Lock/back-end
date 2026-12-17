@@ -13,7 +13,9 @@ stateDiagram-v2
     UNKNOWN --> FAILED: Async callback OR re-query<br/>confirms failure
     UNKNOWN --> UNKNOWN: Re-query timeout<br/>(retryCount < 3: 1m, 5m, 15m)
     FAILED --> REFUNDED: Automatic hold release<br/>[LedgerEntry(RELEASE)]
-    COMPLETED --> REFUNDED: Support approves post-completion<br/>refund request (FR-27)<br/>[LedgerEntry(REFUND)]
+    COMPLETED --> REFUND_REQUESTED: Payer submits refund request (FR-27)<br/>[No ledger movement]
+    REFUND_REQUESTED --> COMPLETED: Support rejects request<br/>[No ledger movement]
+    REFUND_REQUESTED --> REFUNDED: Support approves request<br/>[Compensating REFUND postings]
     REJECTED --> [*]
     REFUNDED --> [*]
 ```
@@ -28,5 +30,6 @@ stateDiagram-v2
 | `SENT_TO_BILLER` | `COMPLETED`, `FAILED`, `UNKNOWN`                 | `CAPTURE` + `AGENT_COMMISSION` (if `COMPLETED`) | No          |
 | `UNKNOWN`        | `COMPLETED`, `FAILED`, `UNKNOWN` (max 3 retries) | **Never auto-refunded while `UNKNOWN`**         | No          |
 | `FAILED`         | `REFUNDED`                                       | `RELEASE` (heldBalance -> availableBalance)     | No          |
-| `COMPLETED`      | `REFUNDED` (only via Support approval `FR-27`)   | `REFUND` (compensating credit)                  | Conditional |
+| `COMPLETED`      | `REFUND_REQUESTED` (payer request, `FR-27`)      | None                                            | No          |
+| `REFUND_REQUESTED` | `COMPLETED` (support rejection), `REFUNDED` (support approval) | `REFUND` postings only on approval | Conditional |
 | `REFUNDED`       | *(none)*                                         | None                                            | **Yes**     |

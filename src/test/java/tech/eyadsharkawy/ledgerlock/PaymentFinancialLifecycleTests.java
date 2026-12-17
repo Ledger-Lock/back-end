@@ -40,6 +40,7 @@ import tech.eyadsharkawy.ledgerlock.payment.PaymentLifecycleService;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentRequest;
 import tech.eyadsharkawy.ledgerlock.payment.domain.IdempotencyKeyConflictException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.InvalidPaymentTransitionException;
+import tech.eyadsharkawy.ledgerlock.payment.domain.Payment;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
 import tech.eyadsharkawy.ledgerlock.security.SecurityActorProvider;
 
@@ -177,14 +178,112 @@ class PaymentFinancialLifecycleTests {
     paymentExecutionService.complete(started.payment().id(), BILLER_CONFIRMED_REASON);
 
     authenticate(supportId, AccountRole.SUPPORT);
+    UUID paymentId = started.payment().id();
+    assertThrows(
+        InvalidPaymentTransitionException.class,
+        () -> paymentExecutionService.refundCompleted(paymentId, "Approval without request"));
+
+    authenticate(customerId, AccountRole.CUSTOMER);
+    Payment requested = paymentExecutionService.requestRefund(paymentId, "Customer claim approved");
+    assertEquals(PaymentStatus.REFUND_REQUESTED, requested.status());
+    assertEquals(new BigDecimal("47.50"), accountsService.getWallet(customerId).availableBalance());
+
+    authenticate(supportId, AccountRole.SUPPORT);
     PaymentExecutionResult refunded =
-        paymentExecutionService.refundCompleted(started.payment().id(), "Customer claim approved");
+        paymentExecutionService.refundCompleted(paymentId, "Customer claim approved");
+    PaymentExecutionResult duplicateRefund =
+        paymentExecutionService.refundCompleted(paymentId, "Duplicate approval");
 
     assertEquals(PaymentStatus.REFUNDED, refunded.payment().status());
+    assertTrue(duplicateRefund.duplicate());
     assertEquals(
         new BigDecimal("100.00"), accountsService.getWallet(customerId).availableBalance());
     assertEquals(new BigDecimal("0.00"), accountsService.getWallet(agentId).availableBalance());
     assertEquals(1L, count("COMMISSION_REVERSAL", WALLET_ID_COLUMN, walletId(agentId)));
+    assertEquals(
+        1L,
+        countForPayment("REFUND", "PLATFORM_FEE_REVENUE", started.payment().paymentReference()));
+    assertEquals(1, eventRecorder.refundRequested().size());
+    assertEquals(0, eventRecorder.refundRejected().size());
+    assertEquals(1, eventRecorder.refunded().size());
+  }
+
+  @Test
+  void allowsCustomerToRequestAgainAfterSupportRejectsWithoutPostingMoney() {
+    UUID customerId = createAccount(AccountRole.CUSTOMER);
+    UUID supportId = createAccount(AccountRole.SUPPORT);
+    authenticate(customerId, AccountRole.CUSTOMER);
+    accountsService.creditTopUp(
+        customerId, new BigDecimal("100.00"), "TOPUP-REFUND-REJECT", TOP_UP_REASON);
+    PaymentExecutionResult started =
+        paymentExecutionService.startPayment(request(customerId, customerId, "idem-refund-reject"));
+    paymentExecutionService.markSentToBiller(started.payment().id());
+    paymentExecutionService.complete(started.payment().id(), BILLER_CONFIRMED_REASON);
+
+    Payment requested =
+        paymentExecutionService.requestRefund(started.payment().id(), "Incorrect biller charge");
+    Payment duplicateRequest =
+        paymentExecutionService.requestRefund(started.payment().id(), "Incorrect biller charge");
+    assertEquals(PaymentStatus.REFUND_REQUESTED, duplicateRequest.status());
+    UUID paymentId = started.payment().id();
+    PaymentExecutionResult duplicateCompletion =
+        paymentExecutionService.complete(paymentId, "Delayed duplicate biller callback");
+    assertTrue(duplicateCompletion.duplicate());
+    assertEquals(PaymentStatus.REFUND_REQUESTED, duplicateCompletion.payment().status());
+    assertThrows(
+        AccessDeniedException.class,
+        () -> paymentExecutionService.rejectRefundRequest(paymentId, "Customer cannot reject"));
+    assertThrows(
+        AccessDeniedException.class,
+        () -> paymentExecutionService.refundCompleted(paymentId, "Customer cannot approve"));
+
+    authenticate(supportId, AccountRole.SUPPORT);
+    Payment rejected =
+        paymentExecutionService.rejectRefundRequest(paymentId, "Biller confirms charge");
+
+    assertEquals(PaymentStatus.COMPLETED, rejected.status());
+    assertEquals(new BigDecimal("47.50"), accountsService.getWallet(customerId).availableBalance());
+    assertEquals(0L, count("REFUND", WALLET_ID_COLUMN, walletId(customerId)));
+    assertEquals(
+        1L, countAuditAction("PAYMENT_REFUND_REJECTED", started.payment().paymentReference()));
+    assertEquals(1, eventRecorder.refundRequested().size());
+    assertEquals(1, eventRecorder.refundRejected().size());
+
+    authenticate(customerId, AccountRole.CUSTOMER);
+    paymentExecutionService.requestRefund(paymentId, "Additional supporting evidence");
+    authenticate(supportId, AccountRole.SUPPORT);
+    PaymentExecutionResult refunded =
+        paymentExecutionService.refundCompleted(paymentId, "Support approved appeal");
+
+    assertEquals(PaymentStatus.REFUNDED, refunded.payment().status());
+    assertEquals(
+        new BigDecimal("100.00"), accountsService.getWallet(customerId).availableBalance());
+    assertEquals(1L, count("REFUND", WALLET_ID_COLUMN, walletId(customerId)));
+    assertEquals(duplicateRequest.id(), requested.id());
+    assertEquals(2, eventRecorder.refundRequested().size());
+    assertEquals(1, eventRecorder.refunded().size());
+  }
+
+  @Test
+  void refundRequestIsLimitedToThePayerAndCannotBeRequestedBeforeCompletion() {
+    UUID customerId = createAccount(AccountRole.CUSTOMER);
+    UUID otherCustomerId = createAccount(AccountRole.CUSTOMER);
+    authenticate(customerId, AccountRole.CUSTOMER);
+    accountsService.creditTopUp(
+        customerId, new BigDecimal("100.00"), "TOPUP-REFUND-AUTH", TOP_UP_REASON);
+    PaymentExecutionResult started =
+        paymentExecutionService.startPayment(request(customerId, customerId, "idem-refund-auth"));
+
+    UUID paymentId = started.payment().id();
+    assertThrows(
+        InvalidPaymentTransitionException.class,
+        () -> paymentExecutionService.requestRefund(paymentId, "Not completed"));
+
+    authenticate(otherCustomerId, AccountRole.CUSTOMER);
+    assertThrows(
+        AccessDeniedException.class,
+        () -> paymentExecutionService.requestRefund(paymentId, "Other customer's payment"));
+    assertEquals(PaymentStatus.FUNDS_HELD, paymentLifecycleService.getPayment(paymentId).status());
   }
 
   @Test
@@ -273,7 +372,7 @@ class PaymentFinancialLifecycleTests {
         jdbcTemplate.queryForObject(
             "select coalesce(sum(bill_amount), 0) from payments "
                 + "where payer_user_id = ? and status in ('FUNDS_HELD', 'SENT_TO_BILLER', "
-                + "'UNKNOWN', 'COMPLETED')",
+                + "'UNKNOWN', 'COMPLETED', 'REFUND_REQUESTED')",
             BigDecimal.class,
             customerId));
   }
@@ -352,6 +451,8 @@ class PaymentFinancialLifecycleTests {
     accountsService.placeHold(agentId, new BigDecimal("0.75"), "AGENT-SPEND", "Agent cashout");
     accountsService.captureHold(agentId, new BigDecimal("0.75"), "AGENT-SPEND", "Agent settled");
 
+    authenticate(customerId, AccountRole.CUSTOMER);
+    paymentExecutionService.requestRefund(first.payment().id(), "Partial reversal shortfall");
     authenticate(supportId, AccountRole.SUPPORT);
     paymentExecutionService.refundCompleted(first.payment().id(), "Partial reversal shortfall");
     assertEquals(new BigDecimal("0.00"), accountsService.getWallet(agentId).availableBalance());
@@ -398,6 +499,8 @@ class PaymentFinancialLifecycleTests {
         first.payment().paymentReference(),
         eventRecorder.completed().getFirst().paymentReference());
 
+    authenticate(customerId, AccountRole.CUSTOMER);
+    paymentExecutionService.requestRefund(firstId, "Customer requested refund");
     authenticate(supportId, AccountRole.SUPPORT);
     paymentExecutionService.refundCompleted(firstId, "Customer requested refund");
     assertEquals(1, eventRecorder.refunded().size());
@@ -555,6 +658,16 @@ class PaymentFinancialLifecycleTests {
             Long.class,
             type,
             accountCode,
+            paymentReference);
+    return result == null ? 0L : result;
+  }
+
+  private long countAuditAction(String action, String paymentReference) {
+    Long result =
+        jdbcTemplate.queryForObject(
+            "select count(*) from audit_logs where action = ? and entity_id = ?",
+            Long.class,
+            action,
             paymentReference);
     return result == null ? 0L : result;
   }

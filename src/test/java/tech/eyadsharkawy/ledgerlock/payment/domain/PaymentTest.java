@@ -120,15 +120,36 @@ class PaymentTest {
   }
 
   @Test
-  void permitsSupportRefundAfterCompletionAndBlocksTerminalTransitions() {
+  void requiresRefundRequestBeforeCompletionCanBeRefunded() {
     Payment payment = paymentIn(PaymentStatus.COMPLETED);
 
+    assertThrows(
+        InvalidPaymentTransitionException.class,
+        () -> payment.transitionTo(PaymentStatus.REFUNDED, "Bypass support approval"));
+
+    payment.transitionTo(PaymentStatus.REFUND_REQUESTED, "Customer requested refund");
+    assertEquals(PaymentStatus.REFUND_REQUESTED, payment.status());
+    payment.transitionTo(PaymentStatus.COMPLETED, "Support rejected refund");
+    assertEquals(PaymentStatus.COMPLETED, payment.status());
+
+    payment.transitionTo(PaymentStatus.REFUND_REQUESTED, "Customer appealed refund decision");
     payment.transitionTo(PaymentStatus.REFUNDED, "Support approved refund");
 
     assertEquals(PaymentStatus.REFUNDED, payment.status());
     assertThrows(
         InvalidPaymentTransitionException.class,
         () -> payment.transitionTo(PaymentStatus.COMPLETED, "Refunded payment is terminal"));
+  }
+
+  @Test
+  void doesNotAllowRefundRequestFromAnUnsettledPayment() {
+    Payment payment = paymentIn(PaymentStatus.UNKNOWN);
+
+    assertThrows(
+        InvalidPaymentTransitionException.class,
+        () -> payment.transitionTo(PaymentStatus.REFUND_REQUESTED, "Customer requested refund"));
+
+    assertEquals(PaymentStatus.UNKNOWN, payment.status());
   }
 
   @Test
