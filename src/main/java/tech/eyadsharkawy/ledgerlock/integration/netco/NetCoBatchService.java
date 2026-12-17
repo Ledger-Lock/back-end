@@ -1,5 +1,6 @@
 package tech.eyadsharkawy.ledgerlock.integration.netco;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
@@ -25,19 +26,34 @@ import tech.eyadsharkawy.ledgerlock.integration.http.BillerMoney;
 public class NetCoBatchService {
 
   /** Metadata describing a generated NetCo batch CSV file. */
-  public record BatchFileInfo(String fileName, int count, String path) {}
+  @Schema(description = "Metadata describing a generated NetCo CSV batch file.")
+  public record BatchFileInfo(
+      @Schema(description = "Generated CSV file name", example = "netco-batch-20261217210000.csv")
+          String fileName,
+      @Schema(description = "Number of queued items written to the batch file", example = "12")
+          int count,
+      @Schema(description = "Filesystem path of the generated CSV file") String path) {}
 
   /** Summary counts returned after processing a NetCo settlement result CSV file. */
-  public record ResultSummary(int updated, int ignored, int unmatched, int invalid) {}
+  @Schema(description = "Summary counts from ingesting a NetCo settlement result CSV.")
+  public record ResultSummary(
+      @Schema(description = "Items transitioned to PAID or FAILED", example = "10") int updated,
+      @Schema(description = "Already-settled duplicate rows ignored", example = "1") int ignored,
+      @Schema(description = "Rows whose payment reference was not found", example = "0")
+          int unmatched,
+      @Schema(description = "Malformed CSV rows skipped", example = "0") int invalid) {}
 
   /** Read-only view of a queued or settled NetCo batch item. */
+  @Schema(description = "Read-only view of a NetCo batch payment item.")
   public record NetCoItemView(
-      String reference,
-      String accountNumber,
-      BigDecimal amount,
-      NetCoItemStatus status,
-      String batchFile,
-      String errorCode) {
+      @Schema(description = "LedgerLock payment reference", example = "LL-20261217-0003")
+          String reference,
+      @Schema(description = "Customer internet account number", example = "12345678")
+          String accountNumber,
+      @Schema(description = "Payment amount in EGP", example = "200.00") BigDecimal amount,
+      @Schema(description = "Current NetCo item lifecycle status") NetCoItemStatus status,
+      @Schema(description = "Batch CSV file name once exported") String batchFile,
+      @Schema(description = "Failure error code when status is FAILED") String errorCode) {
 
     static NetCoItemView of(NetCoBatchItemEntity item) {
       return new NetCoItemView(

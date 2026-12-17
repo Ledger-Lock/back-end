@@ -1,5 +1,6 @@
 package tech.eyadsharkawy.ledgerlock.integration.mock;
 
+import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.annotation.PreDestroy;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.RestClient;
 import tech.eyadsharkawy.ledgerlock.integration.mock.MockBillerControl.Behavior;
 
+@Hidden
 @RestController
 @RequestMapping("/mock/topupnet")
 @ConditionalOnProperty(prefix = "ledgerlock.mock", name = "enabled", havingValue = "true")
