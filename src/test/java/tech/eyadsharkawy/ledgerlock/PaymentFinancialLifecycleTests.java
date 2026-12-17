@@ -188,6 +188,56 @@ class PaymentFinancialLifecycleTests {
   }
 
   @Test
+  void serializesConcurrentPaymentsAgainstTheDailyPrincipalLimit() throws Exception {
+    UUID customerId = createAccount(AccountRole.CUSTOMER);
+    authenticate(customerId, AccountRole.CUSTOMER);
+    accountsService.creditTopUp(
+        customerId, new BigDecimal("7000.00"), "TOPUP-DAILY-RACE", "Deposit");
+    PaymentRequest firstRequest =
+        requestWithAmount(customerId, customerId, "idem-daily-race-1", "3000.00");
+    PaymentRequest secondRequest =
+        requestWithAmount(customerId, customerId, "idem-daily-race-2", "3000.00");
+    CountDownLatch ready = new CountDownLatch(2);
+    CountDownLatch start = new CountDownLatch(1);
+
+    try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+      Future<PaymentExecutionResult> first =
+          executor.submit(() -> startConcurrently(firstRequest, customerId, ready, start));
+      Future<PaymentExecutionResult> second =
+          executor.submit(() -> startConcurrently(secondRequest, customerId, ready, start));
+      assertTrue(ready.await(10, TimeUnit.SECONDS));
+      start.countDown();
+
+      PaymentExecutionResult firstResult = first.get(20, TimeUnit.SECONDS);
+      PaymentExecutionResult secondResult = second.get(20, TimeUnit.SECONDS);
+      List<PaymentExecutionResult> results = List.of(firstResult, secondResult);
+      assertEquals(
+          1L,
+          results.stream()
+              .filter(result -> result.payment().status() == PaymentStatus.FUNDS_HELD)
+              .count());
+      PaymentExecutionResult rejected =
+          results.stream()
+              .filter(result -> result.payment().status() == PaymentStatus.REJECTED)
+              .findFirst()
+              .orElseThrow();
+      assertEquals(
+          FraudRejectionCode.DAILY_LIMIT_EXCEEDED, rejected.rejection().orElseThrow().code());
+    }
+
+    assertEquals(new BigDecimal("3002.50"), accountsService.getWallet(customerId).heldBalance());
+    assertEquals(1L, count("HOLD", "wallet_id", walletId(customerId)));
+    assertEquals(
+        new BigDecimal("3000.00"),
+        jdbcTemplate.queryForObject(
+            "select coalesce(sum(bill_amount), 0) from payments "
+                + "where payer_user_id = ? and status in ('FUNDS_HELD', 'SENT_TO_BILLER', "
+                + "'UNKNOWN', 'COMPLETED')",
+            BigDecimal.class,
+            customerId));
+  }
+
+  @Test
   void blocksCustomerOnSixthDistinctAttemptWithinVelocityWindow() {
     UUID customerId = createAccount(AccountRole.CUSTOMER);
     authenticate(customerId, AccountRole.CUSTOMER);
@@ -288,6 +338,21 @@ class PaymentFinancialLifecycleTests {
         throw new AssertionError("Concurrent callbacks did not start in time");
       }
       return paymentExecutionService.complete(paymentId, "Concurrent biller callback");
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
+
+  private PaymentExecutionResult startConcurrently(
+      PaymentRequest request, UUID customerId, CountDownLatch ready, CountDownLatch start)
+      throws Exception {
+    authenticate(customerId, AccountRole.CUSTOMER);
+    try {
+      ready.countDown();
+      if (!start.await(10, TimeUnit.SECONDS)) {
+        throw new AssertionError("Concurrent payment requests did not start in time");
+      }
+      return paymentExecutionService.startPayment(request);
     } finally {
       SecurityContextHolder.clearContext();
     }

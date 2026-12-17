@@ -2,7 +2,6 @@ package tech.eyadsharkawy.ledgerlock.payment;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
@@ -163,15 +162,17 @@ public class PaymentExecutionService {
             request.billerCode(), request.serviceCategory(), request.billAmount(), agentInitiated);
 
     Instant now = clock.instant();
-    Instant dayStart =
-        LocalDate.ofInstant(now, fraudProperties.accountingZone())
-            .atStartOfDay(fraudProperties.accountingZone())
-            .toInstant();
+    PaymentAccountingDay accountingDay =
+        PaymentAccountingDay.containing(now, fraudProperties.accountingZone());
+    accountsService.lockWalletForPaymentReview(request.payerUserId());
     PaymentRiskContext context =
         new PaymentRiskContext(
             request.payerUserId(),
             fee.billAmount(),
-            riskDataRepository.dailyPrincipalTotal(request.payerUserId(), dayStart),
+            riskDataRepository.dailyPrincipalTotal(
+                request.payerUserId(),
+                accountingDay.startInclusive(),
+                accountingDay.endExclusive()),
             riskDataRepository.recentAttemptCount(
                 request.initiatedByUserId(), now.minus(fraudProperties.velocityWindow())),
             payer.verificationLevel(),

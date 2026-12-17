@@ -18,6 +18,12 @@ public interface AccountsService {
   /** Returns a read-only wallet balance snapshot for the specified owner. */
   WalletSnapshot getWallet(UUID userId);
 
+  /**
+   * Locks the customer's wallet for the duration of a payment transaction. Payment execution uses
+   * this lock to serialize daily-limit evaluation with the resulting hold.
+   */
+  void lockWalletForPaymentReview(UUID userId);
+
   /** Appends a top-up movement to the wallet and records its audit entry. */
   LedgerEntry creditTopUp(UUID userId, BigDecimal amount, String reference, String reason);
 

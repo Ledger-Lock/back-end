@@ -88,6 +88,12 @@ class AccountsServiceImpl implements AccountsService {
 
   @Override
   @Transactional
+  public void lockWalletForPaymentReview(UUID userId) {
+    lockWallet(userId);
+  }
+
+  @Override
+  @Transactional
   public LedgerEntry creditTopUp(UUID userId, BigDecimal amount, String reference, String reason) {
     return move(
         userId,
