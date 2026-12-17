@@ -94,6 +94,8 @@ class OpenApiDocumentationTest {
                 jsonPath(
                     "$.paths['/api/v1/payments/{reference}/refund-requests'].post.summary",
                     not(emptyOrNullString())))
+            .andExpect(
+                jsonPath("$.paths['/api/v1/notifications'].get.summary", not(emptyOrNullString())))
             .andExpect(jsonPath("$.paths['/']").doesNotExist())
             .andReturn();
 

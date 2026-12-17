@@ -58,7 +58,11 @@ class OpenApiConfig implements WebMvcConfigurer {
                     .name("Payments")
                     .description(
                         "Bill inquiry with fee calculation, idempotent bill payments, support"
-                            + " lookup, and refund workflows.")))
+                            + " lookup, and refund workflows."),
+                new Tag()
+                    .name("Notifications")
+                    .description(
+                        "Inspect SMS and push notification delivery attempts and retry outcomes.")))
         .components(
             new Components()
                 .addSecuritySchemes(

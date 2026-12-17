@@ -39,7 +39,7 @@ class OpenApiConfigTest {
         .containsExactly("/", PRODUCTION_URL);
     assertThat(openApi.getTags())
         .extracting(Tag::getName)
-        .containsExactly("Biller Catalog", "Biller Integration", "Payments");
+        .containsExactly("Biller Catalog", "Biller Integration", "Payments", "Notifications");
 
     SecurityScheme bearerAuth = openApi.getComponents().getSecuritySchemes().get("bearerAuth");
     assertThat(bearerAuth).isNotNull();
