@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -41,9 +42,9 @@ class AuthController {
   }
 
   record RegisterCustomerRequest(
-      @NotBlank String fullName,
-      @NotBlank @Email String email,
-      @NotBlank String phoneNumber,
+      @NotBlank @Size(max = 255) String fullName,
+      @NotBlank @Email @Size(max = 255) String email,
+      @NotBlank @Size(max = 32) String phoneNumber,
       @NotBlank String password) {}
 
   record RegisterCustomerResponse(

@@ -3,6 +3,7 @@ package tech.eyadsharkawy.ledgerlock.accounts;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -75,6 +76,64 @@ class AuthControllerTest {
                     }
                     """))
         .andExpect(status().isBadRequest());
+    verifyNoInteractions(accountsService);
+  }
+
+  @Test
+  void returns400ForOversizedFullNameEmailOrPhoneNumber() throws Exception {
+    String tooLongName = "a".repeat(256);
+    String tooLongEmail = "a".repeat(245) + "@example.com";
+    String tooLongPhone = "+" + "1".repeat(32);
+
+    mockMvc
+        .perform(
+            post("/api/v1/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "fullName": "%s",
+                      "email": "valid@example.com",
+                      "phoneNumber": "+201012345678",
+                      "password": "Secret123"
+                    }
+                    """
+                        .formatted(tooLongName)))
+        .andExpect(status().isBadRequest());
+
+    mockMvc
+        .perform(
+            post("/api/v1/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "fullName": "Mando User",
+                      "email": "%s",
+                      "phoneNumber": "+201012345678",
+                      "password": "Secret123"
+                    }
+                    """
+                        .formatted(tooLongEmail)))
+        .andExpect(status().isBadRequest());
+
+    mockMvc
+        .perform(
+            post("/api/v1/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "fullName": "Mando User",
+                      "email": "valid@example.com",
+                      "phoneNumber": "%s",
+                      "password": "Secret123"
+                    }
+                    """
+                        .formatted(tooLongPhone)))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(accountsService);
   }
 
   @Test
