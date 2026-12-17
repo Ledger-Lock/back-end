@@ -135,6 +135,12 @@
             <artifactId>testcontainers-postgresql</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <version>1.5.1</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -204,11 +210,12 @@
                             <goal>check</goal>
                         </goals>
                         <configuration>
-                            <skip>true</skip>
+                            <skip>false</skip>
                             <excludes>
                                 <exclude>**/LedgerLockApplication*</exclude>
                                 <exclude>**/config/**</exclude>
                                 <exclude>**/dto/**</exclude>
+                                <exclude>**/mock/**</exclude>
                             </excludes>
                             <rules>
                                 <rule>
