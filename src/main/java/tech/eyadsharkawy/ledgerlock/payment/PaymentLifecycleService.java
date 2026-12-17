@@ -128,20 +128,13 @@ public class PaymentLifecycleService {
   /** Returns a payment after acquiring its row lock for a multi-step financial operation. */
   @Transactional
   public Payment getPaymentForUpdate(UUID paymentId) {
-    PaymentEntity entity =
-        paymentRepository
-            .findByIdForUpdate(paymentId)
-            .orElseThrow(() -> new NoSuchElementException(PAYMENT_NOT_FOUND_PREFIX + paymentId));
-    return entity.toDomain(clock);
+    return requireEntityForUpdate(paymentId).toDomain(clock);
   }
 
   /** Applies and persists one valid lifecycle transition under a pessimistic row lock. */
   @Transactional
   public Payment transitionPayment(UUID paymentId, PaymentStatus targetStatus, String reason) {
-    PaymentEntity entity =
-        paymentRepository
-            .findByIdForUpdate(paymentId)
-            .orElseThrow(() -> new NoSuchElementException(PAYMENT_NOT_FOUND_PREFIX + paymentId));
+    PaymentEntity entity = requireEntityForUpdate(paymentId);
 
     return withPaymentReferenceMdc(
         entity.paymentReference(),
@@ -183,6 +176,34 @@ public class PaymentLifecycleService {
             .orElseThrow(
                 () -> new NoSuchElementException(PAYMENT_NOT_FOUND_PREFIX + paymentReference));
     return entity.toDomain(clock);
+  }
+
+  /** Returns a payment by unique reference when present. */
+  @Transactional(readOnly = true)
+  public Optional<Payment> findByPaymentReference(String paymentReference) {
+    if (paymentReference == null || paymentReference.isBlank()) {
+      return Optional.empty();
+    }
+    return paymentRepository.findByPaymentReference(paymentReference).map(e -> e.toDomain(clock));
+  }
+
+  /** Persists the external biller transaction reference on an existing payment. */
+  @Transactional
+  public Payment recordBillerTransactionId(UUID paymentId, String billerTransactionId) {
+    PaymentEntity entity = requireEntityForUpdate(paymentId);
+    if (billerTransactionId == null || billerTransactionId.isBlank()) {
+      return entity.toDomain(clock);
+    }
+    Payment payment = entity.toDomain(clock);
+    payment.assignBillerTransactionId(billerTransactionId);
+    entity.updateFrom(payment, clock);
+    return paymentRepository.save(entity).toDomain(clock);
+  }
+
+  private PaymentEntity requireEntityForUpdate(UUID paymentId) {
+    return paymentRepository
+        .findByIdForUpdate(paymentId)
+        .orElseThrow(() -> new NoSuchElementException(PAYMENT_NOT_FOUND_PREFIX + paymentId));
   }
 
   private Duration resolveUnknownRetryDelay(Payment payment) {

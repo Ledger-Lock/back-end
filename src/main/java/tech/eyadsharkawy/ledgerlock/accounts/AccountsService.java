@@ -2,6 +2,7 @@ package tech.eyadsharkawy.ledgerlock.accounts;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.LedgerEntry;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
@@ -58,4 +59,7 @@ public interface AccountsService {
 
   /** Stores a temporary velocity block that expires at the supplied instant. */
   AccountProfile blockForVelocity(UUID userId, Instant blockedUntil, String reason);
+
+  /** Returns immutable ledger movements recorded for a payment reference in chronological order. */
+  List<LedgerEntry> getEntriesForPaymentReference(String paymentReference);
 }
