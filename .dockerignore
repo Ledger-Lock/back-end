@@ -3,6 +3,8 @@
 .idea
 .vscode
 .agents
+.env
+.env.*
 target/
 docs/
 *.md
