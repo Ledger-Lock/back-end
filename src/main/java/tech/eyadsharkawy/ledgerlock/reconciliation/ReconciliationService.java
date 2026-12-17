@@ -80,8 +80,8 @@ public class ReconciliationService {
         paymentQueryService.findPaymentsByReferences(csvRefs);
 
     Map<String, ReconciliationPaymentRecord> byReference = new HashMap<>();
-    dayPayments.forEach(record -> byReference.putIfAbsent(record.paymentReference(), record));
-    refPayments.forEach(record -> byReference.putIfAbsent(record.paymentReference(), record));
+    dayPayments.forEach(payment -> byReference.putIfAbsent(payment.paymentReference(), payment));
+    refPayments.forEach(payment -> byReference.putIfAbsent(payment.paymentReference(), payment));
 
     List<ReconciliationDiscrepancy> discrepancies = new ArrayList<>();
     Set<String> seenCsvRefs = new HashSet<>();
@@ -89,8 +89,8 @@ public class ReconciliationService {
 
     for (SettlementRow row : csvRows) {
       seenCsvRefs.add(row.reference());
-      ReconciliationPaymentRecord record = byReference.get(row.reference());
-      if (record == null) {
+      ReconciliationPaymentRecord payment = byReference.get(row.reference());
+      if (payment == null) {
         discrepancies.add(
             new ReconciliationDiscrepancy(
                 row.reference(),
@@ -101,7 +101,7 @@ public class ReconciliationService {
                 row.status().name(),
                 "Reference exists in biller settlement file but not in LedgerLock"));
       } else {
-        ReconciliationDiscrepancy mismatch = compareRow(biller.code(), row, record);
+        ReconciliationDiscrepancy mismatch = compareRow(biller.code(), row, payment);
         if (mismatch == null) {
           matched++;
         } else {
@@ -180,35 +180,35 @@ public class ReconciliationService {
   }
 
   private static ReconciliationDiscrepancy compareRow(
-      String billerCode, SettlementRow row, ReconciliationPaymentRecord record) {
-    if (!billerCode.equalsIgnoreCase(record.billerCode())) {
+      String billerCode, SettlementRow row, ReconciliationPaymentRecord payment) {
+    if (!billerCode.equalsIgnoreCase(payment.billerCode())) {
       return new ReconciliationDiscrepancy(
           row.reference(),
           DiscrepancyType.STATUS_MISMATCH,
-          record.billAmount(),
+          payment.billAmount(),
           row.amount(),
-          record.status().name(),
+          payment.status().name(),
           row.status().name(),
-          "Payment belongs to biller " + record.billerCode() + " instead of " + billerCode);
+          "Payment belongs to biller " + payment.billerCode() + " instead of " + billerCode);
     }
-    boolean statusMatches = statusMatches(row.status(), record.status());
+    boolean statusMatches = statusMatches(row.status(), payment.status());
     if (!statusMatches) {
       return new ReconciliationDiscrepancy(
           row.reference(),
           DiscrepancyType.STATUS_MISMATCH,
-          record.billAmount(),
+          payment.billAmount(),
           row.amount(),
-          record.status().name(),
+          payment.status().name(),
           row.status().name(),
-          "Biller reported " + row.status() + " while LedgerLock recorded " + record.status());
+          "Biller reported " + row.status() + " while LedgerLock recorded " + payment.status());
     }
-    if (record.billAmount().compareTo(row.amount()) != 0) {
+    if (payment.billAmount().compareTo(row.amount()) != 0) {
       return new ReconciliationDiscrepancy(
           row.reference(),
           DiscrepancyType.AMOUNT_MISMATCH,
-          record.billAmount(),
+          payment.billAmount(),
           row.amount(),
-          record.status().name(),
+          payment.status().name(),
           row.status().name(),
           "Amount differs between LedgerLock and biller settlement file");
     }

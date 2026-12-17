@@ -70,13 +70,13 @@ class ReconciliationServiceTest {
                 billerId, "ELECTROCO", "ElectroCo", BillerProtocol.REST_JSON, true, List.of()));
 
     ReconciliationPaymentRecord matched =
-        record("LL-MATCH", "100.00", PaymentStatus.COMPLETED, "ELC-1");
+        paymentRecord("LL-MATCH", "100.00", PaymentStatus.COMPLETED, "ELC-1");
     ReconciliationPaymentRecord statusMismatch =
-        record("LL-STATUS", "50.00", PaymentStatus.FAILED, null);
+        paymentRecord("LL-STATUS", "50.00", PaymentStatus.FAILED, null);
     ReconciliationPaymentRecord amountMismatch =
-        record("LL-AMOUNT", "75.00", PaymentStatus.COMPLETED, "ELC-3");
+        paymentRecord("LL-AMOUNT", "75.00", PaymentStatus.COMPLETED, "ELC-3");
     ReconciliationPaymentRecord missingInFile =
-        record("LL-MISSING-FILE", "30.00", PaymentStatus.COMPLETED, "ELC-4");
+        paymentRecord("LL-MISSING-FILE", "30.00", PaymentStatus.COMPLETED, "ELC-4");
 
     when(paymentQueryService.findPaymentsForBillerInRange(eq("ELECTROCO"), any(), any()))
         .thenReturn(List.of(matched, statusMismatch, amountMismatch, missingInFile));
@@ -117,7 +117,7 @@ class ReconciliationServiceTest {
             anyString());
   }
 
-  private static ReconciliationPaymentRecord record(
+  private static ReconciliationPaymentRecord paymentRecord(
       String ref, String amount, PaymentStatus status, String billerTx) {
     return new ReconciliationPaymentRecord(
         UUID.randomUUID(),
