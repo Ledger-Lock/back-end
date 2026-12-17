@@ -75,9 +75,6 @@ public record LedgerEntry(
       String paymentReference,
       String reason,
       Instant createdAt) {
-    if (accountCode == null || accountCode.isBlank()) {
-      throw new IllegalArgumentException("accountCode must not be blank");
-    }
     requireText(accountCode, "accountCode", ACCOUNT_CODE_MAX_LENGTH);
     Objects.requireNonNull(amount, "amount must not be null");
     return new LedgerEntry(

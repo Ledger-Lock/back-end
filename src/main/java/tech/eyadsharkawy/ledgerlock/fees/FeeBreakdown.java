@@ -28,9 +28,7 @@ public record FeeBreakdown(
 
   /** Returns the amount to collect from the customer, including the service fee. */
   public BigDecimal totalAmount() {
-    BigDecimal total = billAmount.add(serviceFee).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
-    requireNumericPrecision(total, "totalAmount");
-    return total;
+    return billAmount.add(serviceFee).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
   }
 
   private static BigDecimal normalize(BigDecimal amount, String name) {

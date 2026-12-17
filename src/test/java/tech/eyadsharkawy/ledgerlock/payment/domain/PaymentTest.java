@@ -53,13 +53,14 @@ class PaymentTest {
   void rejectsPaymentAmountsOutsideDatabasePrecision() {
     BigDecimal maximum = new BigDecimal("99999999999999999.99");
     BigDecimal outsidePrecision = new BigDecimal("100000000000000000.00");
+    BigDecimal oneCent = new BigDecimal("0.01");
 
     assertThrows(
         IllegalArgumentException.class,
         () -> new PaymentAmounts(outsidePrecision, BigDecimal.ZERO, BigDecimal.ZERO));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new PaymentAmounts(maximum, new BigDecimal("0.01"), BigDecimal.ZERO));
+        () -> new PaymentAmounts(maximum, oneCent, BigDecimal.ZERO));
     assertThrows(
         IllegalArgumentException.class,
         () -> new PaymentAmounts(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO));

@@ -30,6 +30,6 @@ stateDiagram-v2
 | `SENT_TO_BILLER` | `COMPLETED`, `FAILED`, `UNKNOWN`                 | `CAPTURE` + `AGENT_COMMISSION` (if `COMPLETED`) | No          |
 | `UNKNOWN`        | `COMPLETED`, `FAILED`, `UNKNOWN` (max 3 retries) | **Never auto-refunded while `UNKNOWN`**         | No          |
 | `FAILED`         | `REFUNDED`                                       | `RELEASE` (heldBalance -> availableBalance)     | No          |
-| `COMPLETED`      | `REFUND_REQUESTED` (payer request, `FR-27`)      | None                                            | No          |
-| `REFUND_REQUESTED` | `COMPLETED` (support rejection), `REFUNDED` (support approval) | `REFUND` postings only on approval | Conditional |
+| `COMPLETED`      | `REFUND_REQUESTED` (payer request, `FR-27`)      | None                                            | Conditional |
+| `REFUND_REQUESTED` | `COMPLETED` (support rejection), `REFUNDED` (support approval) | `REFUND` postings only on approval | No |
 | `REFUNDED`       | *(none)*                                         | None                                            | **Yes**     |
