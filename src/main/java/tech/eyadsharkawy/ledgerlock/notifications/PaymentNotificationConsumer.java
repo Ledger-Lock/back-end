@@ -21,6 +21,7 @@ class PaymentNotificationConsumer {
 
   private static final Logger log = LoggerFactory.getLogger(PaymentNotificationConsumer.class);
   private static final String MDC_PAYMENT_REFERENCE = "paymentReference";
+  private static final String PAYMENT_PREFIX = "Payment ";
 
   private final NotificationService notificationService;
   private final ObjectMapper mapper;
@@ -64,12 +65,12 @@ class PaymentNotificationConsumer {
     String ref = event.paymentReference();
     String reason = event.reason() == null ? "" : event.reason();
     return switch (event.eventType()) {
-      case "PAYMENT_COMPLETED" -> "Payment " + ref + " completed";
-      case "PAYMENT_FAILED" -> "Payment " + ref + " failed: " + reason;
-      case "PAYMENT_REFUNDED" -> "Payment " + ref + " refunded: " + reason;
+      case "PAYMENT_COMPLETED" -> PAYMENT_PREFIX + ref + " completed";
+      case "PAYMENT_FAILED" -> PAYMENT_PREFIX + ref + " failed: " + reason;
+      case "PAYMENT_REFUNDED" -> PAYMENT_PREFIX + ref + " refunded: " + reason;
       case "PAYMENT_REFUND_REQUESTED" -> "Refund requested for " + ref + ": " + reason;
       case "PAYMENT_REFUND_REJECTED" -> "Refund rejected for " + ref + ": " + reason;
-      default -> "Payment " + ref + " event " + event.eventType() + ": " + reason;
+      default -> PAYMENT_PREFIX + ref + " event " + event.eventType() + ": " + reason;
     };
   }
 
