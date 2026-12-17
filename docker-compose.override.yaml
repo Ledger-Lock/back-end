@@ -60,6 +60,7 @@ services:
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       MOCK_BILLERS: ${MOCK_BILLERS:-false}
       DEV_HEADER_AUTH: ${DEV_HEADER_AUTH:-false}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-jwt-secret-change-me-32-bytes}
     ports:
       - "127.0.0.1:8080:8080"
 

@@ -58,6 +58,9 @@ ledgerlock:
       poll-interval: 30s
   security:
     dev-header-auth-enabled: ${DEV_HEADER_AUTH:false}
+    jwt:
+      secret: ${JWT_SECRET:dev-only-insecure-jwt-secret-change-me-32-bytes}
+      ttl: ${JWT_TTL:1h}
   mock:
     enabled: ${MOCK_BILLERS:false}
     topup-callback-delay-ms: 300

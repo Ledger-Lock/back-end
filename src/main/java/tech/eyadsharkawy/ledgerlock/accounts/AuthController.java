@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
+import tech.eyadsharkawy.ledgerlock.security.JwtTokenService;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -21,9 +22,11 @@ import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
 class AuthController {
 
   private final AccountsService accountsService;
+  private final JwtTokenService jwtTokenService;
 
-  AuthController(AccountsService accountsService) {
+  AuthController(AccountsService accountsService, JwtTokenService jwtTokenService) {
     this.accountsService = accountsService;
+    this.jwtTokenService = jwtTokenService;
   }
 
   @PostMapping("/register")
@@ -41,11 +44,23 @@ class AuthController {
         profile.verificationLevel());
   }
 
+  @PostMapping("/login")
+  LoginResponse login(@Valid @RequestBody LoginRequest request) {
+    AccountProfile profile = accountsService.authenticate(request.email(), request.password());
+    JwtTokenService.IssuedToken token =
+        jwtTokenService.issueToken(profile.id(), profile.role().name());
+    return new LoginResponse(token.accessToken(), "Bearer", token.expiresIn());
+  }
+
   record RegisterCustomerRequest(
       @NotBlank @Size(max = 255) String fullName,
       @NotBlank @Email @Size(max = 255) String email,
       @NotBlank @Size(max = 32) String phoneNumber,
       @NotBlank String password) {}
+
+  record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {}
+
+  record LoginResponse(String accessToken, String tokenType, long expiresIn) {}
 
   record RegisterCustomerResponse(
       UUID id,

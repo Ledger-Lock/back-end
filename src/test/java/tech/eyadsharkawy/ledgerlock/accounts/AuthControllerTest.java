@@ -15,12 +15,14 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
+import tech.eyadsharkawy.ledgerlock.security.JwtTokenService;
 
 class AuthControllerTest {
 
   private final AccountsService accountsService = mock(AccountsService.class);
+  private final JwtTokenService jwtTokenService = mock(JwtTokenService.class);
   private final MockMvc mockMvc =
-      MockMvcBuilders.standaloneSetup(new AuthController(accountsService))
+      MockMvcBuilders.standaloneSetup(new AuthController(accountsService, jwtTokenService))
           .setControllerAdvice(new AccountsExceptionHandler())
           .build();
 
