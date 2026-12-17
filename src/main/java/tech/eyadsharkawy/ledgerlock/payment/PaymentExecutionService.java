@@ -189,7 +189,6 @@ public class PaymentExecutionService {
     Instant now = clock.instant();
     PaymentAccountingDay accountingDay =
         PaymentAccountingDay.containing(now, fraudProperties.accountingZone());
-    accountsService.lockWalletForPaymentReview(request.payerUserId());
     PaymentRiskContext context =
         new PaymentRiskContext(
             request.payerUserId(),
