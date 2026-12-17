@@ -96,7 +96,7 @@ sequenceDiagram
         Biller ->> Webhook: POST /api/v1/webhooks/billers/topupnet<br/>(paymentReference, status, billerTxId)
         Webhook ->> PaySvc: handleCallback(callbackPayload)
         PaySvc ->> PaySvc: Lock Payment row (PESSIMISTIC_WRITE)
-        alt Payment already COMPLETED or REFUNDED (Duplicate Callback)
+        alt Payment already COMPLETED, REFUND_REQUESTED, or REFUNDED (Duplicate Callback)
             PaySvc ->> Audit: record(SYSTEM, "DUPLICATE_CALLBACK_IGNORED", paymentRef)
             PaySvc -->> Webhook: 200 OK (Idempotent Ack)
         else Payment in SENT_TO_BILLER or UNKNOWN
