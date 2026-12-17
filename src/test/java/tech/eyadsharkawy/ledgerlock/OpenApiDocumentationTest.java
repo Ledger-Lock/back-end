@@ -96,6 +96,14 @@ class OpenApiDocumentationTest {
                     not(emptyOrNullString())))
             .andExpect(
                 jsonPath("$.paths['/api/v1/notifications'].get.summary", not(emptyOrNullString())))
+            .andExpect(
+                jsonPath(
+                    "$.paths['/api/v1/reconciliation/reports'].post.summary",
+                    not(emptyOrNullString())))
+            .andExpect(
+                jsonPath(
+                    "$.paths['/api/v1/reconciliation/reports'].get.summary",
+                    not(emptyOrNullString())))
             .andExpect(jsonPath("$.paths['/']").doesNotExist())
             .andReturn();
 
