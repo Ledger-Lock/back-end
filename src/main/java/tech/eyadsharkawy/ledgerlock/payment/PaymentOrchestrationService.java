@@ -114,7 +114,8 @@ public class PaymentOrchestrationService {
             request.billAmount(),
             customerIdentifier);
 
-    PaymentExecutionResult started = paymentExecutionService.startPayment(paymentRequest);
+    PaymentExecutionResult started =
+        paymentExecutionService.startAndMarkSentToBiller(paymentRequest);
     Payment payment = started.payment();
     if (started.duplicate() || payment.status() == PaymentStatus.REJECTED) {
       FraudRejection rejection = started.rejection().orElse(null);
@@ -125,8 +126,6 @@ public class PaymentOrchestrationService {
               rejection == null ? null : rejection.code().name(),
               rejection == null ? null : rejection.message());
     }
-
-    paymentExecutionService.markSentToBiller(payment.id());
 
     BillerPaymentResult billerResult =
         billerIntegrationService.pay(
@@ -143,10 +142,9 @@ public class PaymentOrchestrationService {
 
   private void applyBillerOutcome(UUID paymentId, BillerPaymentResult result) {
     switch (result.status()) {
-      case CONFIRMED -> {
-        recordBillerReferenceIfPresent(paymentId, result);
-        paymentExecutionService.complete(paymentId, "Biller confirmed payment");
-      }
+      case CONFIRMED ->
+          paymentExecutionService.complete(
+              paymentId, "Biller confirmed payment", result.billerReference());
       case REFUSED ->
           paymentExecutionService.fail(paymentId, formatReason(result, "Biller refused"));
       case PENDING -> recordBillerReferenceIfPresent(paymentId, result);

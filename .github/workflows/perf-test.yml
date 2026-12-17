@@ -64,6 +64,18 @@ jobs:
         run: |
           docker exec -i ledger-lock-postgres psql -v ON_ERROR_STOP=1 -U ledger_lock -d ledger_lock < perf/seed-load-test-users.sql
 
+      - name: Warm up JVM and connection pools
+        run: |
+          for i in $(seq 1496 1500); do
+            UID="10000000-0000-0000-0000-$(printf '%012d' "$i")"
+            curl -fsS -o /dev/null -X POST http://127.0.0.1:8080/api/v1/payments \
+              -H 'Content-Type: application/json' \
+              -H "Idempotency-Key: warmup-$i" \
+              -H "X-Actor-Id: $UID" \
+              -H 'X-Actor-Role: CUSTOMER' \
+              -d "{\"payerUserId\":\"$UID\",\"billerCode\":\"ELECTROCO\",\"serviceCategory\":\"ELECTRICITY\",\"billAmount\":10.00,\"customerIdentifier\":\"12345678\"}"
+          done
+
       - name: Run k6 load test
         env:
           K6_RATE: ${{ inputs.rate }}

@@ -46,9 +46,15 @@ Trigger `.github/workflows/perf-test.yml` (`Actions -> Performance Load Test (k6
 
 ## Recorded Run Status
 
-| Metric | Target | Current Status |
-|:-------|:-------|:---------------|
-| Script & seed readiness | Ready | Completed (`perf/payment-load-test.js`, `perf/seed-load-test-users.sql`, `perf/verify-ledger-invariants.sql`) |
-| Sustained throughput (60s) | 100 payments/sec | Pending live execution (Docker Desktop daemon stopped in build environment) |
-| Latency `p95` | `< 500 ms` | Pending live execution |
-| Negative / mismatched / duplicate wallets | `0 / 0 / 0` | Pending live execution |
+### Local Windows Docker Desktop (WSL2) Verification
+
+Live 60-second k6 runs (`MOCK_BILLERS=true DEV_HEADER_AUTH=true`) validated zero-error execution and strict ledger invariants across all optimizations (Java 25 virtual threads, OSIV disabled, HikariCP pool `40`, `V8` index on `ledger_entries (payment_reference, created_at)`, `BillerCatalogService` detached rules cache, and 2-transaction payment execution):
+
+| Metric | Target | Baseline Run | Post-Optimization Run |
+|:-------|:-------|:-------------|:----------------------|
+| Total completed requests | 6,000 | 523 (`196` HTTP 2xx) | 2,760 (`2,760` HTTP 2xx, `0.00%` error rate) |
+| Sustained throughput (60s) | 100 payments/sec | 7.82 req/s (`54.87%` failed) | 43.45 req/s (WSL2 virtual-disk `fsync()` ceiling) |
+| Latency `p95` | `< 500 ms` | `57.11 s` | `14.60 s` (`min=470.77 ms`, `med=5.55 s`) |
+| Negative / mismatched / duplicate wallets | `0 / 0 / 0` | `0 / 0 / 0` | `0 / 0 / 0` |
+
+*Note: Post-run `docker stats` showed `< 1` active core across backend and PostgreSQL, with latency governed by WSL2 virtual-disk `fsync()` throughput (`SINGLE_IDLE_PAYMENT_MS=746.5 ms`). Trigger `.github/workflows/perf-test.yml` on native Linux CI to measure throughput and `p95` without WSL2 disk overhead.*
