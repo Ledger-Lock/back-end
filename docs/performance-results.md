@@ -40,6 +40,10 @@ docker run --rm -i --network host -v "${PWD}/perf:/perf" grafana/k6 run /perf/pa
 docker exec -i ledger-lock-postgres psql -U ledger_lock -d ledger_lock < perf/verify-ledger-invariants.sql
 ```
 
+### On-Demand GitHub Actions Execution
+
+Trigger `.github/workflows/perf-test.yml` (`Actions -> Performance Load Test (k6) -> Run workflow`) with configurable `rate` (`100`), `duration` (`60s`), and `p95_threshold_ms` (`500`). The workflow boots the Compose stack with `MOCK_BILLERS=true` and `DEV_HEADER_AUTH=true`, seeds 1,500 wallets, executes `grafana/k6`, verifies `0,0,0` ledger invariants, and uploads `k6-summary.json` as a build artifact.
+
 ## Recorded Run Status
 
 | Metric | Target | Current Status |

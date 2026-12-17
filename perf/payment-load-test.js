@@ -2,19 +2,23 @@ import http from 'k6/http';
 import { check } from 'k6';
 import exec from 'k6/execution';
 
+const RATE = Number(__ENV.RATE || 100);
+const DURATION = __ENV.DURATION || '60s';
+const P95_THRESHOLD_MS = Number(__ENV.P95_THRESHOLD_MS || 500);
+
 export const options = {
   scenarios: {
     sustained_payments: {
       executor: 'constant-arrival-rate',
-      rate: 100,
+      rate: RATE,
       timeUnit: '1s',
-      duration: '60s',
-      preAllocatedVUs: 120,
-      maxVUs: 300,
+      duration: DURATION,
+      preAllocatedVUs: Math.max(120, RATE),
+      maxVUs: Math.max(300, RATE * 3),
     },
   },
   thresholds: {
-    http_req_duration: ['p(95)<500'],
+    http_req_duration: [`p(95)<${P95_THRESHOLD_MS}`],
     http_req_failed: ['rate<0.01'],
   },
 };
