@@ -502,11 +502,10 @@ class AccountLedgerPersistenceTests {
     assertThrows(
         DuplicateAccountException.class,
         () -> accountsService.registerCustomer("Dup Email", upperEmail, "+201099999999", "pass1"));
+    String otherEmail = "other-" + UUID.randomUUID() + "@example.com";
     assertThrows(
         DuplicateAccountException.class,
-        () ->
-            accountsService.registerCustomer(
-                "Dup Phone", "other-" + UUID.randomUUID() + "@example.com", phone, "pass1"));
+        () -> accountsService.registerCustomer("Dup Phone", otherEmail, phone, "pass1"));
   }
 
   @Test
@@ -573,6 +572,7 @@ class AccountLedgerPersistenceTests {
                     + "'+201199999998', 'User 2', 'h')",
                 secondId,
                 uniqueEmail));
+    String otherEmail = "other-" + UUID.randomUUID() + "@example.com";
     assertThrows(
         DataAccessException.class,
         () ->
@@ -582,7 +582,7 @@ class AccountLedgerPersistenceTests {
                     + "values (?, 'CUSTOMER', 'BASIC', true, false, current_timestamp, ?, ?, "
                     + "'User 3', 'h')",
                 thirdId,
-                "other-" + UUID.randomUUID() + "@example.com",
+                otherEmail,
                 uniquePhone));
   }
 

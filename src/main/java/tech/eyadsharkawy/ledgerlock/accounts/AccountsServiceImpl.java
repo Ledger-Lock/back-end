@@ -10,7 +10,6 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -33,8 +32,6 @@ class AccountsServiceImpl implements AccountsService {
   private static final String ENTITY_TYPE_PAYMENT = "PAYMENT";
   private static final String ENTITY_TYPE_USER = "USER";
   private static final String ENTITY_TYPE_WALLET = "WALLET";
-  private static final Pattern EMAIL_PATTERN =
-      Pattern.compile("^[^@\\s]+@[^@\\s.]+(?:\\.[^@\\s.]+)+$");
   private static final String PAYMENT_REFERENCE_SUFFIX = " for payment reference: ";
   private static final int MONEY_PRECISION = 19;
 
@@ -90,7 +87,7 @@ class AccountsServiceImpl implements AccountsService {
       String fullName, String email, String phoneNumber, String rawPassword) {
     String normalizedName = requireNonBlank(fullName, "fullName");
     String normalizedEmail = requireNonBlank(email, "email").toLowerCase(Locale.ROOT);
-    if (!EMAIL_PATTERN.matcher(normalizedEmail).matches()) {
+    if (!isValidEmail(normalizedEmail)) {
       throw new IllegalArgumentException("email must be a valid email address");
     }
     String normalizedPhone = requireNonBlank(phoneNumber, "phoneNumber");
@@ -122,6 +119,21 @@ class AccountsServiceImpl implements AccountsService {
           return null;
         });
     return account.toProfile();
+  }
+
+  private static boolean isValidEmail(String email) {
+    for (int i = 0; i < email.length(); i++) {
+      if (Character.isWhitespace(email.charAt(i))) {
+        return false;
+      }
+    }
+    int atIndex = email.indexOf('@');
+    if (atIndex <= 0 || atIndex != email.lastIndexOf('@')) {
+      return false;
+    }
+    String domain = email.substring(atIndex + 1);
+    int dotIndex = domain.indexOf('.');
+    return dotIndex > 0 && !domain.endsWith(".") && !domain.contains("..");
   }
 
   private static String requireNonBlank(String value, String name) {
