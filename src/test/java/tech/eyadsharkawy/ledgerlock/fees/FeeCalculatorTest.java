@@ -160,6 +160,14 @@ class FeeCalculatorTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> CALCULATOR.calculate(" ", ServiceCategory.INTERNET, BigDecimal.ONE));
+    BigDecimal maximumPrincipal = new BigDecimal("99999999999999999.99");
+    BigDecimal outsidePrecision = new BigDecimal("100000000000000000.00");
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> CALCULATOR.calculate("ELECTROCO", ServiceCategory.ELECTRICITY, outsidePrecision));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> CALCULATOR.calculate("ELECTROCO", ServiceCategory.ELECTRICITY, maximumPrincipal));
 
     PromotionService emptyPromotions = new ConfiguredPromotionService(List.of());
     List<FeeStrategy> duplicateStrategies =

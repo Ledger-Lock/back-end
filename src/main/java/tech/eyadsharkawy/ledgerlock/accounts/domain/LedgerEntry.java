@@ -19,6 +19,11 @@ public record LedgerEntry(
     BigDecimal heldAfter,
     Instant createdAt) {
 
+  private static final int MONEY_PRECISION = 19;
+  private static final int PAYMENT_REFERENCE_MAX_LENGTH = 64;
+  private static final int ACCOUNT_CODE_MAX_LENGTH = 96;
+  private static final int REASON_MAX_LENGTH = 500;
+
   /** Validates the immutable movement snapshot. */
   public LedgerEntry {
     Objects.requireNonNull(id, "id must not be null");
@@ -32,8 +37,15 @@ public record LedgerEntry(
       throw new IllegalArgumentException(
           "A ledger entry must identify one account and a positive amount");
     }
-    requireText(paymentReference, "paymentReference");
-    requireText(reason, "reason");
+    if (walletId != null && !isWalletMovement(type)) {
+      throw new IllegalArgumentException("Ledger type is not valid for a wallet movement: " + type);
+    }
+    if (accountCode != null && !isSystemMovement(type)) {
+      throw new IllegalArgumentException("Ledger type is not valid for a system account: " + type);
+    }
+    requireText(paymentReference, "paymentReference", PAYMENT_REFERENCE_MAX_LENGTH);
+    requireText(reason, "reason", REASON_MAX_LENGTH);
+    requireNumericPrecision(amount, "amount");
     if (walletId != null
         && (availableAfter == null
             || heldAfter == null
@@ -46,10 +58,12 @@ public record LedgerEntry(
       throw new IllegalArgumentException("System accounting entries cannot store wallet balances");
     }
     if (accountCode != null) {
-      requireText(accountCode, "accountCode");
+      requireText(accountCode, "accountCode", ACCOUNT_CODE_MAX_LENGTH);
     } else {
       availableAfter = availableAfter.setScale(2, RoundingMode.HALF_UP);
       heldAfter = heldAfter.setScale(2, RoundingMode.HALF_UP);
+      requireNumericPrecision(availableAfter, "availableAfter");
+      requireNumericPrecision(heldAfter, "heldAfter");
     }
   }
 
@@ -64,6 +78,7 @@ public record LedgerEntry(
     if (accountCode == null || accountCode.isBlank()) {
       throw new IllegalArgumentException("accountCode must not be blank");
     }
+    requireText(accountCode, "accountCode", ACCOUNT_CODE_MAX_LENGTH);
     Objects.requireNonNull(amount, "amount must not be null");
     return new LedgerEntry(
         UUID.randomUUID(),
@@ -78,9 +93,30 @@ public record LedgerEntry(
         createdAt);
   }
 
-  private static void requireText(String value, String name) {
-    if (value == null || value.isBlank()) {
-      throw new IllegalArgumentException(name + " must not be blank");
+  private static void requireText(String value, String name, int maxLength) {
+    if (value == null || value.isBlank() || value.length() > maxLength) {
+      throw new IllegalArgumentException(
+          name + " must contain between 1 and " + maxLength + " characters");
     }
+  }
+
+  private static void requireNumericPrecision(BigDecimal value, String name) {
+    if (value.precision() > MONEY_PRECISION) {
+      throw new IllegalArgumentException(name + " must fit NUMERIC(19,2)");
+    }
+  }
+
+  private static boolean isWalletMovement(LedgerEntryType type) {
+    return switch (type) {
+      case TOP_UP, HOLD, RELEASE, CAPTURE, AGENT_COMMISSION, COMMISSION_REVERSAL, REFUND -> true;
+      case FEE_REVENUE, COMMISSION_RECOVERY -> false;
+    };
+  }
+
+  private static boolean isSystemMovement(LedgerEntryType type) {
+    return switch (type) {
+      case FEE_REVENUE, AGENT_COMMISSION, COMMISSION_REVERSAL, COMMISSION_RECOVERY, REFUND -> true;
+      case TOP_UP, HOLD, RELEASE, CAPTURE -> false;
+    };
   }
 }

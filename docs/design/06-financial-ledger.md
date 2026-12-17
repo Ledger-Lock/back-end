@@ -1,7 +1,9 @@
 # Financial Ledger and Risk Rules
 
 This document records the payment execution rules implemented by the financial lifecycle module. Amounts are EGP
-`BigDecimal` values stored as `NUMERIC(19,2)` and rounded with `HALF_UP` at fee calculation boundaries.
+`BigDecimal` values stored as `NUMERIC(19,2)` and rounded with `HALF_UP` at fee calculation boundaries. Domain values
+are checked against the database precision before any wallet balance or recovery state changes, so an invalid posting
+cannot leave a partially mutated aggregate.
 
 ## Payment execution
 
@@ -46,6 +48,7 @@ reason.
 `accounts` owns wallet and ledger persistence; `audit` owns audit persistence; `fraud` composes ordered rules; and
 `payment` coordinates transitions and after-commit events. Entities and repositories remain package-private. Lock
 acquisition follows a strict DAG (`advisory(idempotencyKey)` -> `payments` -> `users` in UUID order ->
-`agent_commission_recoveries` -> `wallets`) to prevent deadlocks under concurrency. Migration V4 introduces account,
-ledger, audit, recovery, and payment-intent tables, immutable database triggers, and the seeded system actor, building
-on the biller catalog migrations V2 and V3 already present on `main`.
+`agent_commission_recoveries` -> `wallets`) to prevent deadlocks under concurrency. Migrations V4 through V6 introduce
+account, ledger, audit, recovery, and payment-intent tables, immutable database triggers, the seeded system actor, and
+database checks that restrict ledger movement types to wallet or system accounts, building on the biller catalog
+migrations V2 and V3 already present on `main`.
