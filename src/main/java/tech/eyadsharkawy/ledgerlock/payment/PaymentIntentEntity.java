@@ -53,6 +53,10 @@ class PaymentIntentEntity {
     return entity;
   }
 
+  UUID paymentId() {
+    return paymentId;
+  }
+
   UUID payerUserId() {
     return payerUserId;
   }
@@ -63,6 +67,18 @@ class PaymentIntentEntity {
 
   String billerCode() {
     return billerCode;
+  }
+
+  ServiceCategory serviceCategory() {
+    return serviceCategory;
+  }
+
+  String customerIdentifier() {
+    return customerIdentifier;
+  }
+
+  Instant createdAt() {
+    return createdAt;
   }
 
   boolean matches(PaymentRequest request) {

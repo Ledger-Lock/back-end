@@ -81,6 +81,19 @@ class OpenApiDocumentationTest {
                 jsonPath("$.paths['/api/v1/netco/results'].post.summary", not(emptyOrNullString())))
             .andExpect(
                 jsonPath("$.paths['/api/v1/netco/items'].get.summary", not(emptyOrNullString())))
+            .andExpect(
+                jsonPath(
+                    "$.paths['/api/v1/payments/inquiries'].post.summary", not(emptyOrNullString())))
+            .andExpect(
+                jsonPath("$.paths['/api/v1/payments'].post.summary", not(emptyOrNullString())))
+            .andExpect(
+                jsonPath(
+                    "$.paths['/api/v1/payments/{reference}'].get.summary",
+                    not(emptyOrNullString())))
+            .andExpect(
+                jsonPath(
+                    "$.paths['/api/v1/payments/{reference}/refund-requests'].post.summary",
+                    not(emptyOrNullString())))
             .andExpect(jsonPath("$.paths['/']").doesNotExist())
             .andReturn();
 

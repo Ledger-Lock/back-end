@@ -53,7 +53,12 @@ class OpenApiConfig implements WebMvcConfigurer {
                     .name("Biller Integration")
                     .description(
                         "Execute bill inquiries, submit biller payments, receive async callbacks,"
-                            + " and manage NetCo CSV batches.")))
+                            + " and manage NetCo CSV batches."),
+                new Tag()
+                    .name("Payments")
+                    .description(
+                        "Bill inquiry with fee calculation, idempotent bill payments, support"
+                            + " lookup, and refund workflows.")))
         .components(
             new Components()
                 .addSecuritySchemes(

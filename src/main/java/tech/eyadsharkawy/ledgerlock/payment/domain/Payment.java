@@ -15,6 +15,7 @@ public class Payment {
 
   private static final int REFERENCE_MAX_LENGTH = 64;
   private static final int IDEMPOTENCY_KEY_MAX_LENGTH = 128;
+  private static final int BILLER_TX_MAX_LENGTH = 128;
   private static final int REASON_MAX_LENGTH = 500;
 
   private final UUID id;
@@ -24,6 +25,7 @@ public class Payment {
   private final Clock clock;
   private final List<PaymentStateTransition> stateHistory = new ArrayList<>();
   private PaymentStatus status = PaymentStatus.INITIATED;
+  private String billerTransactionId;
   private int retryCount;
   private Instant nextRetryAt;
 
@@ -71,6 +73,16 @@ public class Payment {
 
   public PaymentStatus status() {
     return status;
+  }
+
+  public String billerTransactionId() {
+    return billerTransactionId;
+  }
+
+  /** Records the upstream biller transaction reference returned during payment execution. */
+  public void assignBillerTransactionId(String billerTransactionId) {
+    this.billerTransactionId =
+        requireText(billerTransactionId, "billerTransactionId", BILLER_TX_MAX_LENGTH);
   }
 
   public int retryCount() {

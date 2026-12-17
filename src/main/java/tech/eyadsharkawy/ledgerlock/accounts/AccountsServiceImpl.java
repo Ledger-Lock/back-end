@@ -447,6 +447,16 @@ class AccountsServiceImpl implements AccountsService {
     auditService.log(
         "ACCOUNT_VERIFICATION_UPGRADED", ENTITY_TYPE_USER, userId.toString(), reason);
     return account.toProfile();
+  @Transactional(readOnly = true)
+  public List<LedgerEntry> getEntriesForPaymentReference(String paymentReference) {
+    if (paymentReference == null || paymentReference.isBlank()) {
+      throw new IllegalArgumentException("paymentReference must not be blank");
+    }
+    return ledgerEntryRepository
+        .findByPaymentReferenceOrderByCreatedAtAsc(paymentReference)
+        .stream()
+        .map(LedgerEntryEntity::toDomain)
+        .toList();
   }
 
   private LedgerEntry move(

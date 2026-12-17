@@ -15,4 +15,5 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, UUID> {
 
   boolean existsByWalletIdAndPaymentReferenceAndType(
       UUID walletId, String paymentReference, LedgerEntryType type);
+  List<LedgerEntryEntity> findByPaymentReferenceOrderByCreatedAtAsc(String paymentReference);
 }
