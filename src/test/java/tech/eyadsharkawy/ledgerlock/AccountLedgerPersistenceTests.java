@@ -23,6 +23,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -297,6 +298,10 @@ class AccountLedgerPersistenceTests {
     authenticate(userId, "ROLE_CUSTOMER");
     accountsService.registerAccount(userId, AccountRole.CUSTOMER, VerificationLevel.BASIC);
 
+    UUID supportId = UUID.randomUUID();
+    authenticate(supportId, "ROLE_SUPPORT");
+    accountsService.registerAccount(supportId, AccountRole.SUPPORT, VerificationLevel.VERIFIED);
+
     AccountProfile deactivated = accountsService.deactivateAccount(userId, "Account suspended");
     assertFalse(deactivated.active());
     assertFalse(accountsService.getAccount(userId).active());
@@ -310,13 +315,13 @@ class AccountLedgerPersistenceTests {
         jdbcTemplate.queryForObject(
             "select count(*) from audit_logs where actor_id = ? and action = 'ACCOUNT_DEACTIVATED'",
             Long.class,
-            userId));
+            supportId));
     assertEquals(
         1L,
         jdbcTemplate.queryForObject(
             "select count(*) from audit_logs where actor_id = ? and action = 'ACCOUNT_ACTIVATED'",
             Long.class,
-            userId));
+            supportId));
 
     UUID missingUserId = UUID.randomUUID();
     assertThrows(
@@ -336,7 +341,11 @@ class AccountLedgerPersistenceTests {
     accountsService.placeHold(userId, new BigDecimal("50.00"), "PAY-REL-INACT", "Hold 1");
     accountsService.placeHold(userId, new BigDecimal("40.00"), "PAY-CAP-INACT", "Hold 2");
 
+    UUID supportId = UUID.randomUUID();
+    authenticate(supportId, "ROLE_SUPPORT");
+    accountsService.registerAccount(supportId, AccountRole.SUPPORT, VerificationLevel.VERIFIED);
     accountsService.deactivateAccount(userId, "Suspended");
+    authenticate(userId, "ROLE_CUSTOMER");
     WalletSnapshot before = accountsService.getWallet(userId);
     long countBefore = count("ledger_entries", "wallet_id", before.id());
     BigDecimal amount = new BigDecimal("10.00");
@@ -369,6 +378,10 @@ class AccountLedgerPersistenceTests {
     authenticate(userId, "ROLE_CUSTOMER");
     accountsService.registerAccount(userId, AccountRole.CUSTOMER, VerificationLevel.BASIC);
 
+    UUID supportId = UUID.randomUUID();
+    authenticate(supportId, "ROLE_SUPPORT");
+    accountsService.registerAccount(supportId, AccountRole.SUPPORT, VerificationLevel.VERIFIED);
+
     AccountProfile upgraded = accountsService.upgradeVerification(userId, "KYC approved");
     assertEquals(VerificationLevel.VERIFIED, upgraded.verificationLevel());
     assertEquals(
@@ -379,7 +392,7 @@ class AccountLedgerPersistenceTests {
             "select count(*) from audit_logs where actor_id = ? "
                 + "and action = 'ACCOUNT_VERIFICATION_UPGRADED'",
             Long.class,
-            userId));
+            supportId));
 
     assertThrows(
         IllegalStateException.class,
@@ -389,6 +402,69 @@ class AccountLedgerPersistenceTests {
     assertThrows(
         NoSuchElementException.class,
         () -> accountsService.upgradeVerification(missingUserId, "Missing"));
+  }
+
+  @Test
+  void enforcesSupportOrAdminAuthorizationOnPrivilegedAccountOperations() {
+    UUID customerId = UUID.randomUUID();
+    authenticate(customerId, "ROLE_CUSTOMER");
+    accountsService.registerAccount(customerId, AccountRole.CUSTOMER, VerificationLevel.BASIC);
+
+    UUID agentId = UUID.randomUUID();
+    authenticate(agentId, "ROLE_AGENT");
+    accountsService.registerAccount(agentId, AccountRole.AGENT, VerificationLevel.BASIC);
+
+    UUID supportId = UUID.randomUUID();
+    authenticate(supportId, "ROLE_SUPPORT");
+    accountsService.registerAccount(supportId, AccountRole.SUPPORT, VerificationLevel.VERIFIED);
+
+    UUID adminId = UUID.randomUUID();
+    authenticate(adminId, "ROLE_ADMIN");
+    accountsService.registerAccount(adminId, AccountRole.ADMIN, VerificationLevel.VERIFIED);
+
+    for (String unauthorizedRole : List.of("ROLE_CUSTOMER", "ROLE_AGENT")) {
+      UUID callerId = unauthorizedRole.equals("ROLE_CUSTOMER") ? customerId : agentId;
+      authenticate(callerId, unauthorizedRole);
+      assertThrows(
+          AccessDeniedException.class,
+          () -> accountsService.deactivateAccount(customerId, "Unauthorized"));
+      assertThrows(
+          AccessDeniedException.class,
+          () -> accountsService.activateAccount(customerId, "Unauthorized"));
+      assertThrows(
+          AccessDeniedException.class,
+          () -> accountsService.upgradeVerification(customerId, "Unauthorized"));
+    }
+
+    AccountProfile unchanged = accountsService.getAccount(customerId);
+    assertTrue(unchanged.active());
+    assertEquals(VerificationLevel.BASIC, unchanged.verificationLevel());
+    assertEquals(
+        0L,
+        jdbcTemplate.queryForObject(
+            "select count(*) from audit_logs where entity_id = ? and action in "
+                + "('ACCOUNT_ACTIVATED', 'ACCOUNT_DEACTIVATED', 'ACCOUNT_VERIFICATION_UPGRADED')",
+            Long.class,
+            customerId.toString()));
+
+    authenticate(supportId, "ROLE_SUPPORT");
+    assertFalse(accountsService.deactivateAccount(customerId, "Support deactivate").active());
+    assertTrue(accountsService.activateAccount(customerId, "Support activate").active());
+    assertEquals(
+        VerificationLevel.VERIFIED,
+        accountsService.upgradeVerification(customerId, "Support verify").verificationLevel());
+
+    UUID secondCustomerId = UUID.randomUUID();
+    authenticate(secondCustomerId, "ROLE_CUSTOMER");
+    accountsService.registerAccount(
+        secondCustomerId, AccountRole.CUSTOMER, VerificationLevel.BASIC);
+
+    authenticate(adminId, "ROLE_ADMIN");
+    assertFalse(accountsService.deactivateAccount(secondCustomerId, "Admin deactivate").active());
+    assertTrue(accountsService.activateAccount(secondCustomerId, "Admin activate").active());
+    assertEquals(
+        VerificationLevel.VERIFIED,
+        accountsService.upgradeVerification(secondCustomerId, "Admin verify").verificationLevel());
   }
 
   @Test

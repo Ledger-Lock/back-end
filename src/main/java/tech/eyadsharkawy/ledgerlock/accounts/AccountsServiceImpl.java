@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -420,6 +421,7 @@ class AccountsServiceImpl implements AccountsService {
   @Override
   @Transactional
   public AccountProfile activateAccount(UUID userId, String reason) {
+    requireSupportOrAdmin();
     UserAccountEntity account = lockAccountEntity(userId);
     account.activate();
     accountRepository.save(account);
@@ -430,6 +432,7 @@ class AccountsServiceImpl implements AccountsService {
   @Override
   @Transactional
   public AccountProfile deactivateAccount(UUID userId, String reason) {
+    requireSupportOrAdmin();
     UserAccountEntity account = lockAccountEntity(userId);
     account.deactivate();
     accountRepository.save(account);
@@ -440,11 +443,20 @@ class AccountsServiceImpl implements AccountsService {
   @Override
   @Transactional
   public AccountProfile upgradeVerification(UUID userId, String reason) {
+    requireSupportOrAdmin();
     UserAccountEntity account = lockAccountEntity(userId);
     account.upgradeVerification();
     accountRepository.save(account);
     auditService.log("ACCOUNT_VERIFICATION_UPGRADED", ENTITY_TYPE_USER, userId.toString(), reason);
     return account.toProfile();
+  }
+
+  private void requireSupportOrAdmin() {
+    try {
+      actorProvider.requireRole("SUPPORT");
+    } catch (AccessDeniedException ignored) {
+      actorProvider.requireRole("ADMIN");
+    }
   }
 
   @Transactional(readOnly = true)
