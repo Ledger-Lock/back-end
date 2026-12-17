@@ -1,5 +1,6 @@
 package tech.eyadsharkawy.ledgerlock;
 
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -10,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -28,6 +30,7 @@ import tech.eyadsharkawy.ledgerlock.accounts.AccountRole;
 import tech.eyadsharkawy.ledgerlock.accounts.AccountsService;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
 import tech.eyadsharkawy.ledgerlock.integration.AbstractMockServerTest;
+import tech.eyadsharkawy.ledgerlock.integration.BillerContract.BillerPaymentStatus;
 import tech.eyadsharkawy.ledgerlock.integration.mock.MockBillerControl.Behavior;
 import tech.eyadsharkawy.ledgerlock.payment.UnknownPaymentRetryScheduler;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
@@ -42,6 +45,7 @@ import tools.jackson.databind.ObjectMapper;
       "ledgerlock.mock.enabled=true",
       "ledgerlock.billers.electroco.hmac-key=test-electroco-key",
       "ledgerlock.payment.retry-scheduler.enabled=true",
+      "ledgerlock.payment.retry-scheduler.poll-interval=60m",
       "ledgerlock.payment.unknown-retry-delays[0]=1ms",
       "ledgerlock.payment.unknown-retry-delays[1]=1ms",
       "ledgerlock.payment.unknown-retry-delays[2]=1ms"
@@ -150,7 +154,12 @@ class PaymentOrchestrationApiTests extends AbstractMockServerTest {
     assertEquals("UNKNOWN", node.get("status").asString());
 
     control.reset();
-    Thread.sleep(20);
+    await()
+        .atMost(Duration.ofSeconds(10))
+        .until(
+            () ->
+                integration.queryStatus("ELECTROCO", ref).status()
+                    == BillerPaymentStatus.CONFIRMED);
     retryScheduler.retryDueUnknownPayments();
 
     authenticate(UUID.randomUUID(), "ROLE_SUPPORT");
