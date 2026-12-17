@@ -29,7 +29,7 @@ public enum PaymentStatus {
   COMPLETED {
     @Override
     public boolean canTransitionTo(PaymentStatus target) {
-      return target == REFUNDED;
+      return target == REFUND_REQUESTED;
     }
   },
   FAILED {
@@ -42,6 +42,12 @@ public enum PaymentStatus {
     @Override
     public boolean canTransitionTo(PaymentStatus target) {
       return target == COMPLETED || target == FAILED || target == UNKNOWN;
+    }
+  },
+  REFUND_REQUESTED {
+    @Override
+    public boolean canTransitionTo(PaymentStatus target) {
+      return target == COMPLETED || target == REFUNDED;
     }
   },
   REFUNDED {
