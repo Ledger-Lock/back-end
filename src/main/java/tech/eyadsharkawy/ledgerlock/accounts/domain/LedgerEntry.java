@@ -27,11 +27,11 @@ public record LedgerEntry(
     Objects.requireNonNull(paymentReference, "paymentReference must not be null");
     Objects.requireNonNull(reason, "reason must not be null");
     Objects.requireNonNull(createdAt, "createdAt must not be null");
+    amount = amount.setScale(2, RoundingMode.HALF_UP);
     if ((walletId == null) == (accountCode == null) || amount.signum() <= 0) {
       throw new IllegalArgumentException(
           "A ledger entry must identify one account and a positive amount");
     }
-    amount = amount.setScale(2, RoundingMode.HALF_UP);
     requireText(paymentReference, "paymentReference");
     requireText(reason, "reason");
     if (walletId != null

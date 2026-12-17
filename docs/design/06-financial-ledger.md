@@ -6,17 +6,13 @@ This document records the payment execution rules implemented by the financial l
 ## Payment execution
 
 1. Authenticate the customer or agent and require the request initiator to match the authenticated actor.
-2. Resolve the fee and commission using the existing fee strategies. Fraud limits apply to the bill principal; wallet
-   availability and the hold include principal plus service fee.
-3. Create or replay the payment by its idempotency key. A replay must match payer, initiator, biller, category, customer
-   identifier, principal amount, and payment reference. Reuse with different intent data is rejected.
-4. Run account status, velocity, single-payment, and daily limit rules before placing a wallet hold.
-5. Record the hold and state transition atomically. Dispatch is represented by `SENT_TO_BILLER`; ambiguous outcomes
-   remain `UNKNOWN` with the hold intact.
-6. On confirmed success, capture the hold, recognize fee revenue, and credit agent commission once. Publish completion
-   events only after commit.
-7. On confirmed failure, release the hold and transition through `FAILED` to `REFUNDED`. `UNKNOWN` is never automatically
-   refunded. A completed payment can be refunded only by `SUPPORT` with a non-blank reason.
+2. Validate that the target biller and service are active in the biller catalog and lock the payer/initiator user rows in deterministic UUID order to serialize risk checks.
+3. Resolve the fee and commission using the existing fee strategies. Fraud limits apply to the bill principal; wallet availability and the hold include principal plus service fee.
+4. Create or replay the payment by its idempotency key. A replay must match payer, initiator, biller, category, customer identifier, and principal amount; server-generated `paymentReference` values on retries are ignored and the original stored payment reference is returned. Reuse with different intent data is rejected.
+5. Run account status, velocity, single-payment (using the stricter of global and service-specific bounds), and daily limit rules before placing a wallet hold.
+6. Record the hold and state transition atomically. Dispatch (`SENT_TO_BILLER`), `UNKNOWN` marking, completion, and failure transitions require either the payment initiator or `ADMIN`/`SUPPORT` (via `SecurityActorProvider.runAsSystem` for background callbacks/re-queries, which audits under the seeded system actor `00000000-0000-0000-0000-000000000001`). Ambiguous outcomes remain `UNKNOWN` with the hold intact.
+7. On confirmed success, capture the hold, recognize fee revenue, and credit agent commission once. Publish completion events only after commit.
+8. On confirmed failure, release the hold and transition through `FAILED` to `REFUNDED`. `UNKNOWN` is never automatically refunded. A completed payment can be refunded only by `SUPPORT` with a non-blank reason.
 
 ## Ledger postings
 
@@ -28,7 +24,7 @@ Wallet rows are serialized with pessimistic write locks. Wallet balances are pro
 | Reserve payment | `HOLD` moves available to held | — | — |
 | Confirmed success | `CAPTURE` consumes held funds | `AGENT_COMMISSION` credit when applicable | `FEE_REVENUE` recognizes the service fee |
 | Confirmed failure | `RELEASE` returns held funds to available | — | — |
-| Completed-payment refund | `REFUND` credits principal and fee | `COMMISSION_REVERSAL` debits available commission, recording any shortfall as a receivable | `FEE_REVENUE` reversal offsets fee revenue |
+| Completed-payment refund | `REFUND` credits principal and fee | `COMMISSION_REVERSAL` debits available commission, recording any shortfall as a receivable | `REFUND` entry on `PLATFORM_FEE_REVENUE` offsets fee revenue |
 | Future commission after a shortfall | — | Commission is credited net of recovered receivable | `COMMISSION_RECOVERY` records the recovered amount |
 
 The net platform fee position is fee revenue less refunded fees, less commission expense, plus commission reversals.
@@ -43,11 +39,13 @@ reason.
   `SENT_TO_BILLER`, `COMPLETED`, and `UNKNOWN`; rejected and failed/refunded payments do not consume daily allowance.
 - Velocity attempts are counted per initiating actor over the configured rolling window. The configured maximum is
   enforced before a hold; crossing the threshold blocks that actor until the configured `blocked-until` time.
-- The stricter applicable global or service-specific limit must be used when service-specific overrides are added.
+- The stricter applicable global or service-specific limit is enforced via `ServiceAmountBounds`.
 
 ## Persistence and module boundaries
 
 `accounts` owns wallet and ledger persistence; `audit` owns audit persistence; `fraud` composes ordered rules; and
-`payment` coordinates transitions and after-commit events. Entities and repositories remain package-private. Migration
-V4 introduces account, ledger, audit, recovery, and payment-intent tables. It depends on the biller catalog migration V2
-and seed migration V3 in the open biller integration change; apply V4 only after those migrations are present.
+`payment` coordinates transitions and after-commit events. Entities and repositories remain package-private. Lock
+acquisition follows a strict DAG (`advisory(idempotencyKey)` -> `payments` -> `users` in UUID order ->
+`agent_commission_recoveries` -> `wallets`) to prevent deadlocks under concurrency. Migration V4 introduces account,
+ledger, audit, recovery, and payment-intent tables, immutable database triggers, and the seeded system actor, building
+on the biller catalog migrations V2 and V3 already present on `main`.

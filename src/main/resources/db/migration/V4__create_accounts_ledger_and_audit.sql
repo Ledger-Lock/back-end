@@ -8,6 +8,16 @@ CREATE TABLE users (
     created_at TIMESTAMPTZ NOT NULL
 );
 
+INSERT INTO users (id, role, verification_level, active, manually_blocked, created_at)
+VALUES (
+    '00000000-0000-0000-0000-000000000001',
+    'ADMIN',
+    'VERIFIED',
+    TRUE,
+    FALSE,
+    CURRENT_TIMESTAMP
+);
+
 CREATE TABLE wallets (
     id UUID PRIMARY KEY,
     user_id UUID NOT NULL UNIQUE REFERENCES users (id),
@@ -79,6 +89,8 @@ ALTER TABLE payments
 
 CREATE INDEX idx_payments_payer_status_created
     ON payments (payer_user_id, status, created_at);
+CREATE INDEX idx_payments_initiator_created
+    ON payments (initiated_by_user_id, created_at);
 
 CREATE TABLE payment_intents (
     payment_id UUID PRIMARY KEY REFERENCES payments (id),
@@ -93,6 +105,7 @@ CREATE TABLE payment_intents (
 );
 
 CREATE INDEX idx_payment_intents_payer ON payment_intents (payer_user_id, payment_id);
+CREATE INDEX idx_payment_intents_initiator ON payment_intents (initiated_by_user_id, payment_id);
 
 CREATE FUNCTION reject_immutable_record_mutation() RETURNS TRIGGER AS $$
 BEGIN

@@ -59,7 +59,8 @@ class FraudCheckChainTest {
             true,
             false,
             null,
-            NOW);
+            NOW,
+            null);
 
     assertTrue(chain.evaluate(context).isEmpty());
   }
@@ -97,7 +98,8 @@ class FraudCheckChainTest {
             true,
             false,
             NOW.plusSeconds(1),
-            NOW);
+            NOW,
+            null);
     assertEquals(
         Optional.of(FraudRejectionCode.ACCOUNT_TEMPORARILY_BLOCKED),
         chain.evaluate(blocked).map(FraudRejection::code));
@@ -116,6 +118,38 @@ class FraudCheckChainTest {
         Optional.of(FraudRejectionCode.ACCOUNT_MANUALLY_BLOCKED),
         chain
             .evaluate(context(BigDecimal.TEN, BigDecimal.ZERO, 0, true, true))
+            .map(FraudRejection::code));
+  }
+
+  @Test
+  void enforcesStricterOfGlobalAndServiceSpecificBounds() {
+    FraudCheckChain chain = chain();
+    ServiceAmountBounds narrowService =
+        new ServiceAmountBounds(new BigDecimal("20.00"), new BigDecimal("500.00"));
+    ServiceAmountBounds wideService =
+        new ServiceAmountBounds(new BigDecimal("1.00"), new BigDecimal("50000.00"));
+
+    assertEquals(
+        Optional.of(FraudRejectionCode.SINGLE_LIMIT_EXCEEDED),
+        chain
+            .evaluate(contextWithBounds(new BigDecimal("19.99"), narrowService))
+            .map(FraudRejection::code));
+    assertEquals(
+        Optional.of(FraudRejectionCode.SINGLE_LIMIT_EXCEEDED),
+        chain
+            .evaluate(contextWithBounds(new BigDecimal("500.01"), narrowService))
+            .map(FraudRejection::code));
+    assertTrue(chain.evaluate(contextWithBounds(new BigDecimal("20.00"), narrowService)).isEmpty());
+
+    assertEquals(
+        Optional.of(FraudRejectionCode.SINGLE_LIMIT_EXCEEDED),
+        chain
+            .evaluate(contextWithBounds(new BigDecimal("4.99"), wideService))
+            .map(FraudRejection::code));
+    assertEquals(
+        Optional.of(FraudRejectionCode.SINGLE_LIMIT_EXCEEDED),
+        chain
+            .evaluate(contextWithBounds(new BigDecimal("10000.01"), wideService))
             .map(FraudRejection::code));
   }
 
@@ -147,6 +181,22 @@ class FraudCheckChainTest {
         active,
         manuallyBlocked,
         null,
-        NOW);
+        NOW,
+        null);
+  }
+
+  private static PaymentRiskContext contextWithBounds(
+      BigDecimal bill, ServiceAmountBounds serviceBounds) {
+    return new PaymentRiskContext(
+        UUID.randomUUID(),
+        bill,
+        BigDecimal.ZERO,
+        0,
+        VerificationLevel.BASIC,
+        true,
+        false,
+        null,
+        NOW,
+        serviceBounds);
   }
 }

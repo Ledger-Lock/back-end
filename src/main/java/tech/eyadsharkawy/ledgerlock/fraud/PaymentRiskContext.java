@@ -16,7 +16,8 @@ public record PaymentRiskContext(
     boolean active,
     boolean manuallyBlocked,
     Instant velocityBlockedUntil,
-    Instant now) {
+    Instant now,
+    ServiceAmountBounds serviceBounds) {
 
   /** Validates payment facts before running the fraud rule chain. */
   public PaymentRiskContext {

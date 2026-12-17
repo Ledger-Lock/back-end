@@ -4,5 +4,5 @@ package tech.eyadsharkawy.ledgerlock.audit;
 public interface AuditService {
 
   /** Appends an immutable audit log row attributed to the current security-context actor. */
-  void record(String action, String entityType, String entityId, String reason);
+  void log(String action, String entityType, String entityId, String reason);
 }

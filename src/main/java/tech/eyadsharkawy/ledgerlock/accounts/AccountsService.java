@@ -15,6 +15,9 @@ public interface AccountsService {
   /** Returns account data needed for authorization and fraud evaluation. */
   AccountProfile getAccount(UUID userId);
 
+  /** Locks and returns the account row for serialized risk evaluation or commission updates. */
+  AccountProfile lockAccount(UUID userId);
+
   /** Returns a read-only wallet balance snapshot for the specified owner. */
   WalletSnapshot getWallet(UUID userId);
 

@@ -2,12 +2,14 @@ package tech.eyadsharkawy.ledgerlock;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -17,38 +19,66 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import tech.eyadsharkawy.ledgerlock.accounts.AccountRole;
 import tech.eyadsharkawy.ledgerlock.accounts.AccountsService;
 import tech.eyadsharkawy.ledgerlock.accounts.WalletSnapshot;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
+import tech.eyadsharkawy.ledgerlock.catalog.BillerCatalogService;
+import tech.eyadsharkawy.ledgerlock.catalog.BillerProtocol;
+import tech.eyadsharkawy.ledgerlock.catalog.BillerValidationException;
+import tech.eyadsharkawy.ledgerlock.catalog.CatalogDtos.BillerUpsert;
+import tech.eyadsharkawy.ledgerlock.catalog.CatalogDtos.ServiceDto;
 import tech.eyadsharkawy.ledgerlock.fees.ServiceCategory;
 import tech.eyadsharkawy.ledgerlock.fraud.FraudRejectionCode;
+import tech.eyadsharkawy.ledgerlock.payment.PaymentCompletedEvent;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentExecutionResult;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentExecutionService;
+import tech.eyadsharkawy.ledgerlock.payment.PaymentFailedEvent;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentLifecycleService;
+import tech.eyadsharkawy.ledgerlock.payment.PaymentRefundedEvent;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentRequest;
+import tech.eyadsharkawy.ledgerlock.payment.domain.IdempotencyKeyConflictException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.InvalidPaymentTransitionException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
+import tech.eyadsharkawy.ledgerlock.security.SecurityActorProvider;
 
-@Import(TestcontainersConfiguration.class)
+@Import({
+  TestcontainersConfiguration.class,
+  PaymentFinancialLifecycleTests.EventRecorderConfig.class
+})
 @SpringBootTest
 class PaymentFinancialLifecycleTests {
 
+  private static final String WALLET_ID_COLUMN = "wallet_id";
+  private static final String TOP_UP_REASON = "Cash deposit";
+  private static final String BILLER_CONFIRMED_REASON = "Biller confirmed payment";
+
   @Autowired private AccountsService accountsService;
+
+  @Autowired private BillerCatalogService billerCatalogService;
 
   @Autowired private PaymentExecutionService paymentExecutionService;
 
   @Autowired private PaymentLifecycleService paymentLifecycleService;
 
+  @Autowired private SecurityActorProvider actorProvider;
+
   @Autowired private JdbcTemplate jdbcTemplate;
+
+  @Autowired private EventRecorder eventRecorder;
 
   @AfterEach
   void clearSecurityContext() {
     SecurityContextHolder.clearContext();
+    eventRecorder.clear();
   }
 
   @Test
@@ -56,7 +86,7 @@ class PaymentFinancialLifecycleTests {
     UUID customerId = createAccount(AccountRole.CUSTOMER);
     UUID agentId = createAccount(AccountRole.AGENT);
     authenticate(customerId, AccountRole.CUSTOMER);
-    accountsService.creditTopUp(customerId, new BigDecimal("100.00"), "TOPUP-1", "Cash deposit");
+    accountsService.creditTopUp(customerId, new BigDecimal("100.00"), "TOPUP-1", TOP_UP_REASON);
     PaymentRequest request = request(customerId, agentId, "idem-commission");
 
     authenticate(agentId, AccountRole.AGENT);
@@ -68,7 +98,7 @@ class PaymentFinancialLifecycleTests {
     assertEquals(new BigDecimal("0.00"), accountsService.getWallet(agentId).availableBalance());
 
     paymentExecutionService.markSentToBiller(started.payment().id());
-    paymentExecutionService.complete(started.payment().id(), "Biller confirmed payment");
+    paymentExecutionService.complete(started.payment().id(), BILLER_CONFIRMED_REASON);
     PaymentExecutionResult duplicate =
         paymentExecutionService.complete(started.payment().id(), "Duplicate callback");
 
@@ -76,7 +106,7 @@ class PaymentFinancialLifecycleTests {
     assertTrue(duplicate.duplicate());
     assertEquals(new BigDecimal("0.00"), accountsService.getWallet(customerId).heldBalance());
     assertEquals(new BigDecimal("1.00"), accountsService.getWallet(agentId).availableBalance());
-    assertEquals(1L, count("AGENT_COMMISSION", "wallet_id", walletId(agentId)));
+    assertEquals(1L, count("AGENT_COMMISSION", WALLET_ID_COLUMN, walletId(agentId)));
     assertEquals(
         1L,
         countForPayment(
@@ -88,7 +118,7 @@ class PaymentFinancialLifecycleTests {
     UUID customerId = createAccount(AccountRole.CUSTOMER);
     UUID agentId = createAccount(AccountRole.AGENT);
     authenticate(customerId, AccountRole.CUSTOMER);
-    accountsService.creditTopUp(customerId, new BigDecimal("100.00"), "TOPUP-2", "Cash deposit");
+    accountsService.creditTopUp(customerId, new BigDecimal("100.00"), "TOPUP-2", TOP_UP_REASON);
     authenticate(agentId, AccountRole.AGENT);
     PaymentExecutionResult started =
         paymentExecutionService.startPayment(request(customerId, agentId, "idem-failure"));
@@ -101,25 +131,46 @@ class PaymentFinancialLifecycleTests {
     assertEquals(
         new BigDecimal("100.00"), accountsService.getWallet(customerId).availableBalance());
     assertEquals(new BigDecimal("0.00"), accountsService.getWallet(agentId).availableBalance());
-    assertEquals(0L, count("AGENT_COMMISSION", "wallet_id", walletId(agentId)));
+    assertEquals(0L, count("AGENT_COMMISSION", WALLET_ID_COLUMN, walletId(agentId)));
   }
 
   @Test
   void replaysIdenticalRequestWithoutAnotherHoldAndRejectsChangedIdentity() {
     UUID customerId = createAccount(AccountRole.CUSTOMER);
     authenticate(customerId, AccountRole.CUSTOMER);
-    accountsService.creditTopUp(customerId, new BigDecimal("200.00"), "TOPUP-3", "Cash deposit");
+    accountsService.creditTopUp(customerId, new BigDecimal("200.00"), "TOPUP-3", TOP_UP_REASON);
     PaymentRequest request = request(customerId, customerId, "idem-replay");
 
     PaymentExecutionResult first = paymentExecutionService.startPayment(request);
     WalletSnapshot held = accountsService.getWallet(customerId);
-    PaymentExecutionResult replay = paymentExecutionService.startPayment(request);
+    PaymentExecutionResult replay =
+        paymentExecutionService.startPayment(request(customerId, customerId, "idem-replay"));
 
     assertFalse(first.duplicate());
     assertTrue(replay.duplicate());
     assertEquals(first.payment().id(), replay.payment().id());
     assertEquals(held, accountsService.getWallet(customerId));
-    assertEquals(1L, count("HOLD", "wallet_id", walletId(customerId)));
+    assertEquals(1L, count("HOLD", WALLET_ID_COLUMN, walletId(customerId)));
+
+    PaymentRequest changedAmount =
+        requestWithAmount(customerId, customerId, "idem-replay", "55.00");
+    assertThrows(
+        IdempotencyKeyConflictException.class,
+        () -> paymentExecutionService.startPayment(changedAmount));
+
+    PaymentRequest changedTarget =
+        new PaymentRequest(
+            "LL-" + UUID.randomUUID(),
+            "idem-replay",
+            customerId,
+            customerId,
+            "ELECTROCO",
+            ServiceCategory.ELECTRICITY,
+            new BigDecimal("50.00"),
+            "METER-999");
+    assertThrows(
+        IdempotencyKeyConflictException.class,
+        () -> paymentExecutionService.startPayment(changedTarget));
   }
 
   @Test
@@ -128,12 +179,12 @@ class PaymentFinancialLifecycleTests {
     UUID agentId = createAccount(AccountRole.AGENT);
     UUID supportId = createAccount(AccountRole.SUPPORT);
     authenticate(customerId, AccountRole.CUSTOMER);
-    accountsService.creditTopUp(customerId, new BigDecimal("100.00"), "TOPUP-4", "Cash deposit");
+    accountsService.creditTopUp(customerId, new BigDecimal("100.00"), "TOPUP-4", TOP_UP_REASON);
     authenticate(agentId, AccountRole.AGENT);
     PaymentExecutionResult started =
         paymentExecutionService.startPayment(request(customerId, agentId, "idem-refund"));
     paymentExecutionService.markSentToBiller(started.payment().id());
-    paymentExecutionService.complete(started.payment().id(), "Biller confirmed payment");
+    paymentExecutionService.complete(started.payment().id(), BILLER_CONFIRMED_REASON);
 
     authenticate(supportId, AccountRole.SUPPORT);
     PaymentExecutionResult refunded =
@@ -143,14 +194,14 @@ class PaymentFinancialLifecycleTests {
     assertEquals(
         new BigDecimal("100.00"), accountsService.getWallet(customerId).availableBalance());
     assertEquals(new BigDecimal("0.00"), accountsService.getWallet(agentId).availableBalance());
-    assertEquals(1L, count("COMMISSION_REVERSAL", "wallet_id", walletId(agentId)));
+    assertEquals(1L, count("COMMISSION_REVERSAL", WALLET_ID_COLUMN, walletId(agentId)));
   }
 
   @Test
   void neverRefundsAnUnknownPayment() {
     UUID customerId = createAccount(AccountRole.CUSTOMER);
     authenticate(customerId, AccountRole.CUSTOMER);
-    accountsService.creditTopUp(customerId, new BigDecimal("100.00"), "TOPUP-5", "Cash deposit");
+    accountsService.creditTopUp(customerId, new BigDecimal("100.00"), "TOPUP-5", TOP_UP_REASON);
     PaymentExecutionResult started =
         paymentExecutionService.startPayment(request(customerId, customerId, "idem-unknown"));
     paymentExecutionService.markSentToBiller(started.payment().id());
@@ -169,13 +220,13 @@ class PaymentFinancialLifecycleTests {
   void rejectsDailyLimitExceededBeforeHoldingFunds() {
     UUID customerId = createAccount(AccountRole.CUSTOMER);
     authenticate(customerId, AccountRole.CUSTOMER);
-    accountsService.creditTopUp(customerId, new BigDecimal("10000.00"), "TOPUP-6", "Cash deposit");
+    accountsService.creditTopUp(customerId, new BigDecimal("10000.00"), "TOPUP-6", TOP_UP_REASON);
 
     PaymentExecutionResult first =
         paymentExecutionService.startPayment(
             requestWithAmount(customerId, customerId, "idem-daily-first", "4800.00"));
     paymentExecutionService.markSentToBiller(first.payment().id());
-    paymentExecutionService.complete(first.payment().id(), "Biller confirmed payment");
+    paymentExecutionService.complete(first.payment().id(), BILLER_CONFIRMED_REASON);
 
     PaymentExecutionResult overLimit =
         paymentExecutionService.startPayment(
@@ -191,7 +242,7 @@ class PaymentFinancialLifecycleTests {
   void blocksCustomerOnSixthDistinctAttemptWithinVelocityWindow() {
     UUID customerId = createAccount(AccountRole.CUSTOMER);
     authenticate(customerId, AccountRole.CUSTOMER);
-    accountsService.creditTopUp(customerId, new BigDecimal("1000.00"), "TOPUP-7", "Cash deposit");
+    accountsService.creditTopUp(customerId, new BigDecimal("1000.00"), "TOPUP-7", TOP_UP_REASON);
 
     for (int attempt = 1; attempt <= 5; attempt++) {
       PaymentExecutionResult result =
@@ -206,7 +257,7 @@ class PaymentFinancialLifecycleTests {
     assertEquals(PaymentStatus.REJECTED, sixth.payment().status());
     assertEquals(
         FraudRejectionCode.VELOCITY_LIMIT_EXCEEDED, sixth.rejection().orElseThrow().code());
-    assertTrue(accountsService.getAccount(customerId).velocityBlockedUntil() != null);
+    assertNotNull(accountsService.getAccount(customerId).velocityBlockedUntil());
     assertEquals(new BigDecimal("62.50"), accountsService.getWallet(customerId).heldBalance());
   }
 
@@ -215,7 +266,7 @@ class PaymentFinancialLifecycleTests {
     UUID customerId = createAccount(AccountRole.CUSTOMER);
     UUID agentId = createAccount(AccountRole.AGENT);
     authenticate(customerId, AccountRole.CUSTOMER);
-    accountsService.creditTopUp(customerId, new BigDecimal("100.00"), "TOPUP-8", "Cash deposit");
+    accountsService.creditTopUp(customerId, new BigDecimal("100.00"), "TOPUP-8", TOP_UP_REASON);
     authenticate(agentId, AccountRole.AGENT);
     PaymentExecutionResult started =
         paymentExecutionService.startPayment(
@@ -241,7 +292,136 @@ class PaymentFinancialLifecycleTests {
     }
 
     assertEquals(new BigDecimal("1.00"), accountsService.getWallet(agentId).availableBalance());
-    assertEquals(1L, count("AGENT_COMMISSION", "wallet_id", walletId(agentId)));
+    assertEquals(1L, count("AGENT_COMMISSION", WALLET_ID_COLUMN, walletId(agentId)));
+  }
+
+  @Test
+  void recoversAgentCommissionShortfallFromSubsequentCommission() {
+    UUID customerId = createAccount(AccountRole.CUSTOMER);
+    UUID agentId = createAccount(AccountRole.AGENT);
+    UUID supportId = createAccount(AccountRole.SUPPORT);
+    authenticate(customerId, AccountRole.CUSTOMER);
+    accountsService.creditTopUp(customerId, new BigDecimal("500.00"), "TOPUP-9", TOP_UP_REASON);
+
+    authenticate(agentId, AccountRole.AGENT);
+    PaymentExecutionResult first =
+        paymentExecutionService.startPayment(request(customerId, agentId, "idem-rec-1"));
+    paymentExecutionService.markSentToBiller(first.payment().id());
+    paymentExecutionService.complete(first.payment().id(), BILLER_CONFIRMED_REASON);
+
+    accountsService.placeHold(agentId, new BigDecimal("0.75"), "AGENT-SPEND", "Agent cashout");
+    accountsService.captureHold(agentId, new BigDecimal("0.75"), "AGENT-SPEND", "Agent settled");
+
+    authenticate(supportId, AccountRole.SUPPORT);
+    paymentExecutionService.refundCompleted(first.payment().id(), "Partial reversal shortfall");
+    assertEquals(new BigDecimal("0.00"), accountsService.getWallet(agentId).availableBalance());
+
+    authenticate(agentId, AccountRole.AGENT);
+    PaymentExecutionResult second =
+        paymentExecutionService.startPayment(request(customerId, agentId, "idem-rec-2"));
+    paymentExecutionService.markSentToBiller(second.payment().id());
+    paymentExecutionService.complete(second.payment().id(), BILLER_CONFIRMED_REASON);
+
+    assertEquals(new BigDecimal("0.25"), accountsService.getWallet(agentId).availableBalance());
+    assertEquals(
+        1L,
+        countForPayment(
+            "COMMISSION_RECOVERY",
+            "AGENT_COMMISSION_RECEIVABLE:" + agentId,
+            second.payment().paymentReference()));
+  }
+
+  @Test
+  void enforcesSettlementAuthorizationSystemContextManualBlockAndEvents() {
+    UUID customerId = createAccount(AccountRole.CUSTOMER);
+    UUID outsiderId = createAccount(AccountRole.CUSTOMER);
+    UUID supportId = createAccount(AccountRole.SUPPORT);
+    authenticate(customerId, AccountRole.CUSTOMER);
+    accountsService.creditTopUp(customerId, new BigDecimal("300.00"), "TOPUP-10", TOP_UP_REASON);
+
+    PaymentExecutionResult first =
+        paymentExecutionService.startPayment(request(customerId, customerId, "idem-auth-1"));
+    UUID firstId = first.payment().id();
+    paymentExecutionService.markSentToBiller(firstId);
+
+    authenticate(outsiderId, AccountRole.CUSTOMER);
+    assertThrows(
+        AccessDeniedException.class,
+        () -> paymentExecutionService.complete(firstId, "Unauthorized"));
+    assertThrows(
+        AccessDeniedException.class, () -> paymentExecutionService.fail(firstId, "Unauthorized"));
+
+    SecurityContextHolder.clearContext();
+    actorProvider.runAsSystem(() -> paymentExecutionService.complete(firstId, "System callback"));
+    assertEquals(1, eventRecorder.completed().size());
+    assertEquals(
+        first.payment().paymentReference(),
+        eventRecorder.completed().getFirst().paymentReference());
+
+    authenticate(supportId, AccountRole.SUPPORT);
+    paymentExecutionService.refundCompleted(firstId, "Customer requested refund");
+    assertEquals(1, eventRecorder.refunded().size());
+
+    accountsService.setManualBlock(customerId, true, "Fraud investigation");
+    authenticate(customerId, AccountRole.CUSTOMER);
+    PaymentExecutionResult blocked =
+        paymentExecutionService.startPayment(request(customerId, customerId, "idem-blocked"));
+    assertEquals(PaymentStatus.REJECTED, blocked.payment().status());
+    assertEquals(
+        FraudRejectionCode.ACCOUNT_MANUALLY_BLOCKED, blocked.rejection().orElseThrow().code());
+
+    authenticate(supportId, AccountRole.SUPPORT);
+    accountsService.setManualBlock(customerId, false, "Cleared");
+
+    authenticate(customerId, AccountRole.CUSTOMER);
+    PaymentExecutionResult second =
+        paymentExecutionService.startPayment(request(customerId, customerId, "idem-fail-ev"));
+    paymentExecutionService.markSentToBiller(second.payment().id());
+    paymentExecutionService.fail(second.payment().id(), "Biller refused");
+    assertEquals(1, eventRecorder.failed().size());
+    assertEquals(
+        second.payment().paymentReference(), eventRecorder.failed().getFirst().paymentReference());
+  }
+
+  @Test
+  void rejectsDisabledBillerAndEnforcesServiceSpecificLimits() {
+    String billerCode = "TESTUTIL_" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+    billerCatalogService.create(
+        new BillerUpsert(billerCode, "Test Utility", BillerProtocol.REST_JSON));
+    billerCatalogService.addService(
+        billerCode,
+        new ServiceDto(
+            "ELECTRICITY",
+            "Test Electricity",
+            new BigDecimal("20.00"),
+            new BigDecimal("500.00"),
+            true,
+            List.of()));
+
+    UUID customerId = createAccount(AccountRole.CUSTOMER);
+    authenticate(customerId, AccountRole.CUSTOMER);
+    accountsService.creditTopUp(customerId, new BigDecimal("1000.00"), "TOPUP-11", TOP_UP_REASON);
+
+    PaymentExecutionResult belowServiceMin =
+        paymentExecutionService.startPayment(
+            requestForBiller(customerId, "idem-svc-min", billerCode, "19.99"));
+    assertEquals(PaymentStatus.REJECTED, belowServiceMin.payment().status());
+    assertEquals(
+        FraudRejectionCode.SINGLE_LIMIT_EXCEEDED, belowServiceMin.rejection().orElseThrow().code());
+
+    PaymentExecutionResult aboveServiceMax =
+        paymentExecutionService.startPayment(
+            requestForBiller(customerId, "idem-svc-max", billerCode, "500.01"));
+    assertEquals(PaymentStatus.REJECTED, aboveServiceMax.payment().status());
+    assertEquals(
+        FraudRejectionCode.SINGLE_LIMIT_EXCEEDED, aboveServiceMax.rejection().orElseThrow().code());
+
+    billerCatalogService.setActive(billerCode, false);
+    PaymentRequest disabledRequest =
+        requestForBiller(customerId, "idem-svc-disabled", billerCode, "50.00");
+    assertThrows(
+        BillerValidationException.class,
+        () -> paymentExecutionService.startPayment(disabledRequest));
   }
 
   private UUID createAccount(AccountRole role) {
@@ -266,6 +446,67 @@ class PaymentFinancialLifecycleTests {
         ServiceCategory.ELECTRICITY,
         new BigDecimal(amount),
         "METER-123");
+  }
+
+  private static PaymentRequest requestForBiller(
+      UUID customerId, String key, String billerCode, String amount) {
+    return new PaymentRequest(
+        "LL-" + UUID.randomUUID(),
+        key,
+        customerId,
+        customerId,
+        billerCode,
+        ServiceCategory.ELECTRICITY,
+        new BigDecimal(amount),
+        "METER-123");
+  }
+
+  @TestConfiguration
+  static class EventRecorderConfig {
+
+    @Bean
+    EventRecorder eventRecorder() {
+      return new EventRecorder();
+    }
+  }
+
+  static class EventRecorder {
+    private final List<PaymentCompletedEvent> completed = new CopyOnWriteArrayList<>();
+    private final List<PaymentFailedEvent> failed = new CopyOnWriteArrayList<>();
+    private final List<PaymentRefundedEvent> refunded = new CopyOnWriteArrayList<>();
+
+    @EventListener
+    void onCompleted(PaymentCompletedEvent event) {
+      completed.add(event);
+    }
+
+    @EventListener
+    void onFailed(PaymentFailedEvent event) {
+      failed.add(event);
+    }
+
+    @EventListener
+    void onRefunded(PaymentRefundedEvent event) {
+      refunded.add(event);
+    }
+
+    List<PaymentCompletedEvent> completed() {
+      return List.copyOf(completed);
+    }
+
+    List<PaymentFailedEvent> failed() {
+      return List.copyOf(failed);
+    }
+
+    List<PaymentRefundedEvent> refunded() {
+      return List.copyOf(refunded);
+    }
+
+    void clear() {
+      completed.clear();
+      failed.clear();
+      refunded.clear();
+    }
   }
 
   private void authenticate(UUID actorId, AccountRole role) {

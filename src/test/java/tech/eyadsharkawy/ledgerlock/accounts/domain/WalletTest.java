@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -27,7 +28,8 @@ class WalletTest {
     assertEquals(new BigDecimal("0.00"), wallet.heldBalance());
     assertEquals(5, wallet.entries().size());
     assertEquals(LedgerEntryType.TOP_UP, wallet.entries().getFirst().type());
-    assertThrows(UnsupportedOperationException.class, () -> wallet.entries().clear());
+    List<LedgerEntry> entries = wallet.entries();
+    assertThrows(UnsupportedOperationException.class, entries::clear);
   }
 
   @Test
@@ -40,12 +42,13 @@ class WalletTest {
 
     assertEquals(new BigDecimal("50.00"), wallet.availableBalance());
     assertEquals(new BigDecimal("0.00"), wallet.heldBalance());
+    BigDecimal overBalance = new BigDecimal("51.00");
     assertThrows(
         InsufficientFundsException.class,
-        () -> wallet.hold(new BigDecimal("51.00"), "PAY-2", "Insufficient", NOW));
+        () -> wallet.hold(overBalance, "PAY-2", "Insufficient", NOW));
+    BigDecimal zeroAmount = new BigDecimal("0.00");
     assertThrows(
-        IllegalArgumentException.class,
-        () -> wallet.hold(new BigDecimal("0.00"), "PAY-3", "Invalid", NOW));
+        IllegalArgumentException.class, () -> wallet.hold(zeroAmount, "PAY-3", "Invalid", NOW));
   }
 
   @Test
@@ -60,5 +63,33 @@ class WalletTest {
     assertEquals(new BigDecimal("0.00"), wallet.availableBalance());
     assertEquals(LedgerEntryType.COMMISSION_REVERSAL, wallet.entries().getLast().type());
     assertEquals(new BigDecimal("0.25"), wallet.entries().getLast().amount());
+  }
+
+  @Test
+  void rejectsSubCentAmountsThatRoundToZero() {
+    Wallet wallet = new Wallet(UUID.randomUUID());
+    BigDecimal subCent = new BigDecimal("0.001");
+    UUID walletId = wallet.id();
+    BigDecimal zero = BigDecimal.ZERO.setScale(2);
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> wallet.credit(LedgerEntryType.TOP_UP, subCent, "TOPUP-TINY", "Too small", NOW));
+    assertThrows(
+        IllegalArgumentException.class, () -> wallet.hold(subCent, "PAY-TINY", "Too small", NOW));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new LedgerEntry(
+                UUID.randomUUID(),
+                walletId,
+                null,
+                LedgerEntryType.TOP_UP,
+                subCent,
+                "PAY-TINY",
+                "Too small",
+                zero,
+                zero,
+                NOW));
   }
 }
