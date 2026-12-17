@@ -105,7 +105,7 @@ class PaymentFinancialLifecycleTests {
   }
 
   @Test
-  void releasesFailedPaymentHoldAndDoesNotPayCommission() {
+  void releasesFailedPaymentHoldOnlyOnceAndDoesNotPayCommission() {
     UUID customerId = createAccount(AccountRole.CUSTOMER);
     UUID agentId = createAccount(AccountRole.AGENT);
     authenticate(customerId, AccountRole.CUSTOMER);
@@ -117,12 +117,21 @@ class PaymentFinancialLifecycleTests {
 
     PaymentExecutionResult failed =
         paymentExecutionService.fail(started.payment().id(), "Biller refused payment");
+    PaymentExecutionResult duplicateFailure =
+        paymentExecutionService.fail(started.payment().id(), "Duplicate failure callback");
 
     assertEquals(PaymentStatus.REFUNDED, failed.payment().status());
+    assertTrue(duplicateFailure.duplicate());
+    assertEquals(PaymentStatus.REFUNDED, duplicateFailure.payment().status());
+    assertEquals(PaymentStatus.FAILED, failed.payment().stateHistory().getLast().fromStatus());
+    assertEquals(PaymentStatus.REFUNDED, failed.payment().stateHistory().getLast().toStatus());
     assertEquals(
         new BigDecimal("100.00"), accountsService.getWallet(customerId).availableBalance());
     assertEquals(new BigDecimal("0.00"), accountsService.getWallet(agentId).availableBalance());
+    assertEquals(1L, count("HOLD", WALLET_ID_COLUMN, walletId(customerId)));
+    assertEquals(1L, count("RELEASE", WALLET_ID_COLUMN, walletId(customerId)));
     assertEquals(0L, count("AGENT_COMMISSION", WALLET_ID_COLUMN, walletId(agentId)));
+    assertEquals(1, eventRecorder.failed().size());
   }
 
   @Test
@@ -162,6 +171,42 @@ class PaymentFinancialLifecycleTests {
     assertThrows(
         IdempotencyKeyConflictException.class,
         () -> paymentExecutionService.startPayment(changedTarget));
+  }
+
+  @Test
+  void serializesConcurrentIdenticalPaymentStartsIntoOneHold() throws Exception {
+    UUID customerId = createAccount(AccountRole.CUSTOMER);
+    authenticate(customerId, AccountRole.CUSTOMER);
+    accountsService.creditTopUp(
+        customerId, new BigDecimal("100.00"), "TOPUP-IDEM-RACE", TOP_UP_REASON);
+    PaymentRequest paymentRequest = request(customerId, customerId, "idem-concurrent-start");
+    CountDownLatch ready = new CountDownLatch(2);
+    CountDownLatch start = new CountDownLatch(1);
+
+    try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+      Future<PaymentExecutionResult> first =
+          executor.submit(() -> startConcurrently(paymentRequest, customerId, ready, start));
+      Future<PaymentExecutionResult> second =
+          executor.submit(() -> startConcurrently(paymentRequest, customerId, ready, start));
+      assertTrue(ready.await(10, TimeUnit.SECONDS));
+      start.countDown();
+
+      PaymentExecutionResult firstResult = first.get(20, TimeUnit.SECONDS);
+      PaymentExecutionResult secondResult = second.get(20, TimeUnit.SECONDS);
+      assertEquals(firstResult.payment().id(), secondResult.payment().id());
+      assertEquals(PaymentStatus.FUNDS_HELD, firstResult.payment().status());
+      assertEquals(PaymentStatus.FUNDS_HELD, secondResult.payment().status());
+      assertTrue(firstResult.duplicate() ^ secondResult.duplicate());
+    }
+
+    assertEquals(new BigDecimal("52.50"), accountsService.getWallet(customerId).heldBalance());
+    assertEquals(1L, count("HOLD", WALLET_ID_COLUMN, walletId(customerId)));
+    assertEquals(
+        1L,
+        jdbcTemplate.queryForObject(
+            "select count(*) from payments where idempotency_key = ?",
+            Long.class,
+            paymentRequest.idempotencyKey()));
   }
 
   @Test
@@ -398,6 +443,13 @@ class PaymentFinancialLifecycleTests {
         FraudRejectionCode.VELOCITY_LIMIT_EXCEEDED, sixth.rejection().orElseThrow().code());
     assertNotNull(accountsService.getAccount(customerId).velocityBlockedUntil());
     assertEquals(new BigDecimal("62.50"), accountsService.getWallet(customerId).heldBalance());
+    assertEquals(5L, count("HOLD", WALLET_ID_COLUMN, walletId(customerId)));
+    assertEquals(
+        1L,
+        jdbcTemplate.queryForObject(
+            "select count(*) from payments where payer_user_id = ? and status = 'REJECTED'",
+            Long.class,
+            customerId));
   }
 
   @Test
