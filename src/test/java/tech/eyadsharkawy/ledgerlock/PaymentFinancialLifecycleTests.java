@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -19,10 +18,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -38,22 +34,16 @@ import tech.eyadsharkawy.ledgerlock.catalog.CatalogDtos.BillerUpsert;
 import tech.eyadsharkawy.ledgerlock.catalog.CatalogDtos.ServiceDto;
 import tech.eyadsharkawy.ledgerlock.fees.ServiceCategory;
 import tech.eyadsharkawy.ledgerlock.fraud.FraudRejectionCode;
-import tech.eyadsharkawy.ledgerlock.payment.PaymentCompletedEvent;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentExecutionResult;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentExecutionService;
-import tech.eyadsharkawy.ledgerlock.payment.PaymentFailedEvent;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentLifecycleService;
-import tech.eyadsharkawy.ledgerlock.payment.PaymentRefundedEvent;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentRequest;
 import tech.eyadsharkawy.ledgerlock.payment.domain.IdempotencyKeyConflictException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.InvalidPaymentTransitionException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
 import tech.eyadsharkawy.ledgerlock.security.SecurityActorProvider;
 
-@Import({
-  TestcontainersConfiguration.class,
-  PaymentFinancialLifecycleTests.EventRecorderConfig.class
-})
+@Import(TestcontainersConfiguration.class)
 @SpringBootTest
 class PaymentFinancialLifecycleTests {
 
@@ -73,7 +63,7 @@ class PaymentFinancialLifecycleTests {
 
   @Autowired private JdbcTemplate jdbcTemplate;
 
-  @Autowired private EventRecorder eventRecorder;
+  @Autowired private PaymentEventRecorder eventRecorder;
 
   @AfterEach
   void clearSecurityContext() {
@@ -459,54 +449,6 @@ class PaymentFinancialLifecycleTests {
         ServiceCategory.ELECTRICITY,
         new BigDecimal(amount),
         "METER-123");
-  }
-
-  @TestConfiguration
-  static class EventRecorderConfig {
-
-    @Bean
-    EventRecorder eventRecorder() {
-      return new EventRecorder();
-    }
-  }
-
-  static class EventRecorder {
-    private final List<PaymentCompletedEvent> completed = new CopyOnWriteArrayList<>();
-    private final List<PaymentFailedEvent> failed = new CopyOnWriteArrayList<>();
-    private final List<PaymentRefundedEvent> refunded = new CopyOnWriteArrayList<>();
-
-    @EventListener
-    void onCompleted(PaymentCompletedEvent event) {
-      completed.add(event);
-    }
-
-    @EventListener
-    void onFailed(PaymentFailedEvent event) {
-      failed.add(event);
-    }
-
-    @EventListener
-    void onRefunded(PaymentRefundedEvent event) {
-      refunded.add(event);
-    }
-
-    List<PaymentCompletedEvent> completed() {
-      return List.copyOf(completed);
-    }
-
-    List<PaymentFailedEvent> failed() {
-      return List.copyOf(failed);
-    }
-
-    List<PaymentRefundedEvent> refunded() {
-      return List.copyOf(refunded);
-    }
-
-    void clear() {
-      completed.clear();
-      failed.clear();
-      refunded.clear();
-    }
   }
 
   private void authenticate(UUID actorId, AccountRole role) {
