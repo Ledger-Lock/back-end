@@ -7,12 +7,14 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tech.eyadsharkawy.ledgerlock.fees.FeeBreakdown;
 import tech.eyadsharkawy.ledgerlock.payment.domain.IdempotencyKeyConflictException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.Payment;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentAmounts;
@@ -56,6 +58,29 @@ public class PaymentLifecycleService {
             idempotencyKey,
             new PaymentAmounts(billAmount, serviceFee, agentCommission),
             clock);
+    return createOrReplay(candidate, entity -> {});
+  }
+
+  @Transactional
+  Payment createPayment(PaymentRequest request, UUID serviceId, FeeBreakdown fee) {
+    Payment candidate =
+        new Payment(
+            UUID.randomUUID(),
+            request.paymentReference(),
+            request.idempotencyKey(),
+            new PaymentAmounts(fee.billAmount(), fee.serviceFee(), fee.agentCommission()),
+            clock);
+    return createOrReplay(
+        candidate,
+        entity ->
+            entity.assignExecutionMetadata(
+                request.payerUserId(),
+                request.initiatedByUserId(),
+                serviceId,
+                request.customerIdentifier()));
+  }
+
+  private Payment createOrReplay(Payment candidate, Consumer<PaymentEntity> metadataApplier) {
     paymentRepository.lockIdempotencyKey(candidate.idempotencyKey());
     Optional<PaymentEntity> existing =
         paymentRepository.findByIdempotencyKey(candidate.idempotencyKey());
@@ -79,8 +104,9 @@ public class PaymentLifecycleService {
     return withPaymentReferenceMdc(
         candidate.paymentReference(),
         () -> {
-          Payment saved =
-              paymentRepository.save(PaymentEntity.from(candidate, clock)).toDomain(clock);
+          PaymentEntity entity = PaymentEntity.from(candidate, clock);
+          metadataApplier.accept(entity);
+          Payment saved = paymentRepository.save(entity).toDomain(clock);
           log.info("Created payment {} in status {}", saved.paymentReference(), saved.status());
           return saved;
         });

@@ -11,15 +11,12 @@ import org.springframework.stereotype.Repository;
 class PaymentRiskDataRepository {
 
   private static final String DAILY_TOTAL_SQL =
-      "select coalesce(sum(payment.bill_amount), 0) "
-          + "from payments payment join payment_intents intent on intent.payment_id = payment.id "
-          + "where intent.payer_user_id = ? and payment.created_at >= ? and payment.created_at < ? "
-          + "and payment.status in ('FUNDS_HELD', 'SENT_TO_BILLER', 'UNKNOWN', 'COMPLETED')";
+      "select coalesce(sum(bill_amount), 0) from payments "
+          + "where payer_user_id = ? and created_at >= ? and created_at < ? "
+          + "and status in ('FUNDS_HELD', 'SENT_TO_BILLER', 'UNKNOWN', 'COMPLETED')";
 
   private static final String RECENT_ATTEMPTS_SQL =
-      "select count(*) from payments payment "
-          + "join payment_intents intent on intent.payment_id = payment.id "
-          + "where intent.initiated_by_user_id = ? and payment.created_at >= ?";
+      "select count(*) from payments where initiated_by_user_id = ? and created_at >= ?";
 
   private final JdbcTemplate jdbcTemplate;
 

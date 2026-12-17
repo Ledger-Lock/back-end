@@ -5,6 +5,8 @@ erDiagram
     USERS ||--|| WALLETS: "owns (1:1)"
     WALLETS ||--o{ LEDGER_ENTRIES: "records immutable movements"
     USERS ||--o{ PAYMENTS: "pays / initiates"
+    USERS ||--o{ AGENT_COMMISSION_RECOVERIES: "owes shortfall"
+    PAYMENTS ||--|| PAYMENT_INTENTS: "records intent"
     BILLERS ||--o{ BILLER_SERVICES: "exposes"
     BILLER_SERVICES ||--o{ BILLER_INPUT_FIELDS: "requires"
     BILLER_SERVICES ||--o{ PAYMENTS: "paid under"
@@ -23,6 +25,7 @@ erDiagram
         varchar full_name
         varchar role "CUSTOMER | AGENT | SUPPORT | ADMIN"
         varchar verification_level "BASIC | VERIFIED"
+        boolean active
         boolean manually_blocked
         timestamptz velocity_blocked_until
         timestamptz created_at
@@ -40,13 +43,14 @@ erDiagram
 
     LEDGER_ENTRIES {
         uuid id PK
-        uuid wallet_id FK
-        varchar payment_reference "Nullable for top-ups"
-        varchar entry_type "TOP_UP | HOLD | RELEASE | CAPTURE | AGENT_COMMISSION | REFUND"
+        uuid wallet_id FK "Nullable for system accounts"
+        varchar account_code "Nullable for wallet entries"
+        varchar payment_reference
+        varchar entry_type "TOP_UP | HOLD | RELEASE | CAPTURE | FEE_REVENUE | AGENT_COMMISSION | COMMISSION_REVERSAL | COMMISSION_RECOVERY | REFUND"
         numeric amount "NUMERIC(19,2)"
         numeric available_after "NUMERIC(19,2)"
         numeric held_after "NUMERIC(19,2)"
-        varchar description
+        varchar reason
         timestamptz created_at
     }
 
@@ -182,6 +186,26 @@ erDiagram
         varchar status "QUEUED | SENT | PAID | FAILED"
         varchar batch_file
         varchar error_code
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    PAYMENT_INTENTS {
+        uuid payment_id PK, FK
+        uuid payer_user_id FK
+        uuid initiated_by_user_id FK
+        varchar biller_code
+        varchar service_category
+        varchar customer_identifier
+        timestamptz created_at
+    }
+
+    AGENT_COMMISSION_RECOVERIES {
+        uuid id PK
+        uuid agent_user_id FK
+        varchar payment_reference UK
+        numeric original_amount "NUMERIC(19,2)"
+        numeric remaining_amount "NUMERIC(19,2)"
         timestamptz created_at
         timestamptz updated_at
     }

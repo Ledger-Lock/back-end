@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -50,6 +51,41 @@ class AccountLedgerPersistenceTests {
     assertEquals(new BigDecimal("0.00"), wallet.heldBalance());
     assertEquals(3L, count("ledger_entries", "wallet_id", wallet.id()));
     assertEquals(4L, auditCount(userId));
+    assertEquals(
+        1L,
+        jdbcTemplate.queryForObject(
+            "select count(*) from audit_logs where actor_id = ? and action = 'WALLET_TOP_UP' "
+                + "and entity_type = 'WALLET'",
+            Long.class,
+            userId));
+  }
+
+  @Test
+  void enforcesDatabaseImmutabilityTriggersOnLedgerAndAuditLogs() {
+    UUID userId = UUID.randomUUID();
+    authenticate(userId, "ROLE_CUSTOMER");
+    accountsService.registerAccount(userId, AccountRole.CUSTOMER, VerificationLevel.BASIC);
+    accountsService.creditTopUp(userId, new BigDecimal("50.00"), "TOPUP-IMMUT", "Deposit");
+
+    assertThrows(
+        DataAccessException.class,
+        () ->
+            jdbcTemplate.update(
+                "update ledger_entries set amount = 999.00 where payment_reference = ?",
+                "TOPUP-IMMUT"));
+    assertThrows(
+        DataAccessException.class,
+        () ->
+            jdbcTemplate.update(
+                "delete from ledger_entries where payment_reference = ?", "TOPUP-IMMUT"));
+    assertThrows(
+        DataAccessException.class,
+        () ->
+            jdbcTemplate.update(
+                "update audit_logs set reason = 'tampered' where actor_id = ?", userId));
+    assertThrows(
+        DataAccessException.class,
+        () -> jdbcTemplate.update("delete from audit_logs where actor_id = ?", userId));
   }
 
   @Test

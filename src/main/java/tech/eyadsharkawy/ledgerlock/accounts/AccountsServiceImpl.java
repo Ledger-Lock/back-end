@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tech.eyadsharkawy.ledgerlock.accounts.domain.InsufficientFundsException;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.LedgerEntry;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.LedgerEntryType;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
@@ -24,6 +25,9 @@ class AccountsServiceImpl implements AccountsService {
   private static final String WALLET_NOT_FOUND = "Wallet not found: ";
   private static final String PLATFORM_FEE_REVENUE = "PLATFORM_FEE_REVENUE";
   private static final String PLATFORM_COMMISSION_EXPENSE = "PLATFORM_COMMISSION_EXPENSE";
+  private static final String ENTITY_TYPE_PAYMENT = "PAYMENT";
+  private static final String ENTITY_TYPE_USER = "USER";
+  private static final String ENTITY_TYPE_WALLET = "WALLET";
 
   private final UserAccountRepository accountRepository;
   private final WalletRepository walletRepository;
@@ -64,7 +68,7 @@ class AccountsServiceImpl implements AccountsService {
         accountRepository.save(
             UserAccountEntity.create(id, role, verificationLevel, Instant.now(clock)));
     walletRepository.save(WalletEntity.create(UUID.randomUUID(), id, clock));
-    auditService.record("ACCOUNT_REGISTERED", "USER", id.toString(), "Account registered");
+    auditService.log("ACCOUNT_REGISTERED", ENTITY_TYPE_USER, id.toString(), "Account registered");
     return account.toProfile();
   }
 
@@ -75,6 +79,12 @@ class AccountsServiceImpl implements AccountsService {
         .findById(userId)
         .orElseThrow(() -> new NoSuchElementException(ACCOUNT_NOT_FOUND + userId))
         .toProfile();
+  }
+
+  @Override
+  @Transactional
+  public AccountProfile lockAccount(UUID userId) {
+    return lockAccountEntity(userId).toProfile();
   }
 
   @Override
@@ -99,6 +109,7 @@ class AccountsServiceImpl implements AccountsService {
         userId,
         reference,
         "WALLET_TOP_UP",
+        ENTITY_TYPE_WALLET,
         reason,
         wallet ->
             wallet.credit(LedgerEntryType.TOP_UP, amount, reference, reason, Instant.now(clock)));
@@ -111,6 +122,7 @@ class AccountsServiceImpl implements AccountsService {
         userId,
         reference,
         "WALLET_REFUND_CREDITED",
+        ENTITY_TYPE_PAYMENT,
         reason,
         wallet ->
             wallet.credit(LedgerEntryType.REFUND, amount, reference, reason, Instant.now(clock)));
@@ -123,6 +135,7 @@ class AccountsServiceImpl implements AccountsService {
         userId,
         reference,
         "PAYMENT_HOLD_PLACED",
+        ENTITY_TYPE_PAYMENT,
         reason,
         wallet -> wallet.hold(amount, reference, reason, Instant.now(clock)));
   }
@@ -135,11 +148,11 @@ class AccountsServiceImpl implements AccountsService {
     LedgerEntry movement;
     try {
       movement = wallet.hold(amount, reference, reason, Instant.now(clock));
-    } catch (tech.eyadsharkawy.ledgerlock.accounts.domain.InsufficientFundsException exception) {
+    } catch (InsufficientFundsException _) {
       return false;
     }
     persistMovement(entity, wallet, movement);
-    auditService.record("PAYMENT_HOLD_PLACED", "PAYMENT", reference, reason);
+    auditService.log("PAYMENT_HOLD_PLACED", ENTITY_TYPE_PAYMENT, reference, reason);
     return true;
   }
 
@@ -150,6 +163,7 @@ class AccountsServiceImpl implements AccountsService {
         userId,
         reference,
         "PAYMENT_HOLD_RELEASED",
+        ENTITY_TYPE_PAYMENT,
         reason,
         wallet -> wallet.release(amount, reference, reason, Instant.now(clock)));
   }
@@ -161,6 +175,7 @@ class AccountsServiceImpl implements AccountsService {
         userId,
         reference,
         "PAYMENT_FUNDS_CAPTURED",
+        ENTITY_TYPE_PAYMENT,
         reason,
         wallet -> wallet.capture(amount, reference, reason, Instant.now(clock)));
   }
@@ -178,7 +193,7 @@ class AccountsServiceImpl implements AccountsService {
             reason,
             Instant.now(clock));
     ledgerEntryRepository.save(LedgerEntryEntity.from(entry));
-    auditService.record("FEE_REVENUE_RECORDED", "PAYMENT", reference, reason);
+    auditService.log("FEE_REVENUE_RECORDED", ENTITY_TYPE_PAYMENT, reference, reason);
     return entry;
   }
 
@@ -195,7 +210,7 @@ class AccountsServiceImpl implements AccountsService {
             reason,
             Instant.now(clock));
     ledgerEntryRepository.save(LedgerEntryEntity.from(entry));
-    auditService.record("FEE_REVENUE_REVERSED", "PAYMENT", reference, reason);
+    auditService.log("FEE_REVENUE_REVERSED", ENTITY_TYPE_PAYMENT, reference, reason);
     return entry;
   }
 
@@ -231,11 +246,8 @@ class AccountsServiceImpl implements AccountsService {
                   now)));
     }
     if (payout.signum() > 0) {
-      move(
+      applyMovement(
           agentId,
-          reference,
-          "AGENT_COMMISSION_PAID",
-          reason,
           wallet ->
               wallet.credit(LedgerEntryType.AGENT_COMMISSION, payout, reference, reason, now));
     }
@@ -248,7 +260,7 @@ class AccountsServiceImpl implements AccountsService {
                 reference,
                 "Agent commission expense recognized",
                 now)));
-    auditService.record("AGENT_COMMISSION_RECOGNIZED", "PAYMENT", reference, reason);
+    auditService.log("AGENT_COMMISSION_RECOGNIZED", ENTITY_TYPE_PAYMENT, reference, reason);
     return payout;
   }
 
@@ -291,7 +303,7 @@ class AccountsServiceImpl implements AccountsService {
                 reference,
                 "Commission expense reversed for refund",
                 now)));
-    auditService.record("AGENT_COMMISSION_REVERSED", "PAYMENT", reference, reason);
+    auditService.log("AGENT_COMMISSION_REVERSED", ENTITY_TYPE_PAYMENT, reference, reason);
     return recovered;
   }
 
@@ -312,12 +324,12 @@ class AccountsServiceImpl implements AccountsService {
   @Transactional
   public AccountProfile setManualBlock(UUID userId, boolean blocked, String reason) {
     actorProvider.requireRole("SUPPORT");
-    UserAccountEntity account = lockAccount(userId);
+    UserAccountEntity account = lockAccountEntity(userId);
     account.setManualBlock(blocked);
     accountRepository.save(account);
-    auditService.record(
+    auditService.log(
         blocked ? "ACCOUNT_MANUALLY_BLOCKED" : "ACCOUNT_MANUALLY_UNBLOCKED",
-        "USER",
+        ENTITY_TYPE_USER,
         userId.toString(),
         reason);
     return account.toProfile();
@@ -327,10 +339,10 @@ class AccountsServiceImpl implements AccountsService {
   @Transactional
   public AccountProfile blockForVelocity(UUID userId, Instant blockedUntil, String reason) {
     Objects.requireNonNull(blockedUntil, "blockedUntil must not be null");
-    UserAccountEntity account = lockAccount(userId);
+    UserAccountEntity account = lockAccountEntity(userId);
     account.blockUntil(blockedUntil);
     accountRepository.save(account);
-    auditService.record("ACCOUNT_VELOCITY_BLOCKED", "USER", userId.toString(), reason);
+    auditService.log("ACCOUNT_VELOCITY_BLOCKED", ENTITY_TYPE_USER, userId.toString(), reason);
     return account.toProfile();
   }
 
@@ -338,13 +350,19 @@ class AccountsServiceImpl implements AccountsService {
       UUID userId,
       String reference,
       String action,
+      String entityType,
       String reason,
       Function<Wallet, LedgerEntry> operation) {
+    LedgerEntry movement = applyMovement(userId, operation);
+    auditService.log(action, entityType, reference, reason);
+    return movement;
+  }
+
+  private LedgerEntry applyMovement(UUID userId, Function<Wallet, LedgerEntry> operation) {
     WalletEntity entity = lockWallet(userId);
     Wallet wallet = entity.toDomain();
     LedgerEntry movement = operation.apply(wallet);
     persistMovement(entity, wallet, movement);
-    auditService.record(action, "PAYMENT", reference, reason);
     return movement;
   }
 
@@ -354,14 +372,14 @@ class AccountsServiceImpl implements AccountsService {
     ledgerEntryRepository.save(LedgerEntryEntity.from(movement));
   }
 
-  private UserAccountEntity lockAccount(UUID userId) {
+  private UserAccountEntity lockAccountEntity(UUID userId) {
     return accountRepository
         .findByIdForUpdate(userId)
         .orElseThrow(() -> new NoSuchElementException(ACCOUNT_NOT_FOUND + userId));
   }
 
   private AccountProfile getAccountForUpdate(UUID userId) {
-    return lockAccount(userId).toProfile();
+    return lockAccountEntity(userId).toProfile();
   }
 
   private WalletEntity lockWallet(UUID userId) {

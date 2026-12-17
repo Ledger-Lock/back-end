@@ -24,7 +24,7 @@ class AuditServiceImpl implements AuditService {
 
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
-  public void record(String action, String entityType, String entityId, String reason) {
+  public void log(String action, String entityType, String entityId, String reason) {
     requireText(action, "action");
     requireText(entityType, "entityType");
     requireText(entityId, "entityId");
