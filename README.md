@@ -61,6 +61,14 @@ Verify service health:
 curl http://127.0.0.1:8080/actuator/health
 ```
 
+### API Documentation (OpenAPI / Swagger UI)
+
+The application root (`/`) redirects directly to Swagger UI:
+
+* **Production Swagger UI:** `https://ledger-lock-api.eyadsharkawy.tech/` (redirects to `/swagger-ui/index.html`)
+* **Local Swagger UI:** `http://localhost:8080/` (redirects to `http://localhost:8080/swagger-ui/index.html`)
+* **OpenAPI 3 JSON Specification:** `/v3/api-docs`
+
 ### Build, Lint & Test Locally
 
 ```bash

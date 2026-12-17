@@ -2,7 +2,22 @@ spring:
   application:
     name: ledger-lock
 
+server:
+  forward-headers-strategy: framework
+
+springdoc:
+  swagger-ui:
+    operations-sorter: method
+    tags-sorter: alpha
+    try-it-out-enabled: true
+    display-request-duration: true
+
 ledgerlock:
+  openapi:
+    title: LedgerLock API
+    version: v1
+    description: Digital wallet and utility bill-payment backend platform implementing the PayLink specification.
+    production-server-url: ${OPENAPI_SERVER_URL:https://ledger-lock-api.eyadsharkawy.tech}
   fees:
     fixed-fee: 2.50
     agent-commission-rate: 0.40

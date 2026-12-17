@@ -3,6 +3,7 @@ package tech.eyadsharkawy.ledgerlock.integration.mock;
 import static tech.eyadsharkawy.ledgerlock.integration.aquaco.SoapXml.el;
 import static tech.eyadsharkawy.ledgerlock.integration.aquaco.SoapXml.envelope;
 
+import io.swagger.v3.oas.annotations.Hidden;
 import java.math.BigDecimal;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -19,6 +20,7 @@ import org.w3c.dom.Document;
 import tech.eyadsharkawy.ledgerlock.integration.aquaco.SoapXml;
 import tech.eyadsharkawy.ledgerlock.integration.mock.MockBillerControl.Behavior;
 
+@Hidden
 @RestController
 @RequestMapping("/mock/aquaco")
 @ConditionalOnProperty(prefix = "ledgerlock.mock", name = "enabled", havingValue = "true")

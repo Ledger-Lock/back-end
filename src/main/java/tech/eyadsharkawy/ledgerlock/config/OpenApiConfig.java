@@ -1,0 +1,67 @@
+package tech.eyadsharkawy.ledgerlock.config;
+
+import io.swagger.v3.oas.models.Components;
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.security.SecurityScheme;
+import io.swagger.v3.oas.models.servers.Server;
+import io.swagger.v3.oas.models.tags.Tag;
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+@Configuration
+@EnableConfigurationProperties(OpenApiProperties.class)
+class OpenApiConfig implements WebMvcConfigurer {
+
+  private static final String BEARER_SCHEME_NAME = "bearerAuth";
+
+  @Override
+  public void addViewControllers(ViewControllerRegistry registry) {
+    registry
+        .addRedirectViewController("/", "/swagger-ui/index.html")
+        .setStatusCode(HttpStatus.FOUND);
+  }
+
+  @Bean
+  OpenAPI ledgerLockOpenApi(OpenApiProperties properties) {
+    List<Server> servers = new ArrayList<>();
+    servers.add(new Server().url("/").description("Current server"));
+    if (properties.productionServerUrl() != null && !properties.productionServerUrl().isBlank()) {
+      servers.add(new Server().url(properties.productionServerUrl()).description("Production API"));
+    }
+
+    return new OpenAPI()
+        .info(
+            new Info()
+                .title(properties.title())
+                .version(properties.version())
+                .description(properties.description()))
+        .servers(servers)
+        .tags(
+            List.of(
+                new Tag()
+                    .name("Biller Catalog")
+                    .description(
+                        "Browse active billers/services and manage biller catalog definitions."),
+                new Tag()
+                    .name("Biller Integration")
+                    .description(
+                        "Execute bill inquiries, submit biller payments, receive async callbacks,"
+                            + " and manage NetCo CSV batches.")))
+        .components(
+            new Components()
+                .addSecuritySchemes(
+                    BEARER_SCHEME_NAME,
+                    new SecurityScheme()
+                        .type(SecurityScheme.Type.HTTP)
+                        .scheme("bearer")
+                        .bearerFormat("JWT")
+                        .description("Stateless JWT bearer token issued by LedgerLock auth.")));
+  }
+}

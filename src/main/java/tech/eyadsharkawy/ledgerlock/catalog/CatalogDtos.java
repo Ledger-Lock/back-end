@@ -1,5 +1,6 @@
 package tech.eyadsharkawy.ledgerlock.catalog;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
@@ -16,30 +17,47 @@ public final class CatalogDtos {
   private CatalogDtos() {}
 
   /** Definition of one required or optional input field for a biller service. */
+  @Schema(description = "Dynamic input field schema for a biller service.")
   public record FieldDto(
-      @NotBlank String name, @NotBlank String label, String pattern, boolean required) {}
+      @Schema(description = "Machine field key", example = "meterNumber") @NotBlank String name,
+      @Schema(description = "Human-readable field label", example = "Meter Number") @NotBlank String label,
+      @Schema(description = "Optional validation regex pattern", example = "^[0-9]{10}$")
+          String pattern,
+      @Schema(description = "Whether the field must be provided by the caller", example = "true")
+          boolean required) {}
 
   /** Public view and upsert payload for a service offered by a biller. */
+  @Schema(description = "Biller service definition including amount limits and input fields.")
   public record ServiceDto(
-      @NotBlank String code,
-      @NotBlank String name,
-      @NotNull @DecimalMin("0.01") BigDecimal minAmount,
-      @NotNull @DecimalMin("0.01") BigDecimal maxAmount,
-      Boolean active,
-      @Valid List<FieldDto> fields) {}
+      @Schema(description = "Unique service code within the biller", example = "ELECTRICITY")
+          @NotBlank String code,
+      @Schema(description = "Display name of the service", example = "Electricity Bill") @NotBlank String name,
+      @Schema(description = "Minimum allowed payment amount in EGP", example = "5.00")
+          @NotNull @DecimalMin("0.01") BigDecimal minAmount,
+      @Schema(description = "Maximum allowed payment amount in EGP", example = "10000.00")
+          @NotNull @DecimalMin("0.01") BigDecimal maxAmount,
+      @Schema(description = "Whether the service is currently enabled", example = "true")
+          Boolean active,
+      @Schema(description = "Ordered input fields required to inquire or pay this service") @Valid List<FieldDto> fields) {}
 
   /** Public view of a biller and its configured services. */
+  @Schema(description = "Biller catalog entry and its configured services.")
   public record BillerDto(
-      UUID id,
-      String code,
-      String name,
-      BillerProtocol protocol,
-      boolean active,
-      List<ServiceDto> services) {}
+      @Schema(description = "Internal biller UUID") UUID id,
+      @Schema(description = "Unique biller code", example = "ELECTROCO") String code,
+      @Schema(description = "Biller display name", example = "ElectroCo") String name,
+      @Schema(description = "Integration protocol used to communicate with the biller")
+          BillerProtocol protocol,
+      @Schema(description = "Whether the biller is active in the catalog", example = "true")
+          boolean active,
+      @Schema(description = "Services offered by this biller") List<ServiceDto> services) {}
 
   /** Request payload to create or update a biller definition. */
+  @Schema(description = "Payload to create or update a biller in the catalog.")
   public record BillerUpsert(
-      @NotBlank String code, @NotBlank String name, @NotNull BillerProtocol protocol) {}
+      @Schema(description = "Unique biller code", example = "ELECTROCO") @NotBlank String code,
+      @Schema(description = "Biller display name", example = "ElectroCo") @NotBlank String name,
+      @Schema(description = "Integration protocol", example = "REST_JSON") @NotNull BillerProtocol protocol) {}
 
   /** Compact summary of the parent biller attached to {@link ServiceRules}. */
   public record BillerSummary(String code, BillerProtocol protocol, boolean active) {}
