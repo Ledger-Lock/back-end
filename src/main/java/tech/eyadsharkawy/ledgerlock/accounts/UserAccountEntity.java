@@ -16,6 +16,18 @@ class UserAccountEntity {
 
   @Id private UUID id;
 
+  @Column(unique = true, length = 255)
+  private String email;
+
+  @Column(name = "phone_number", unique = true, length = 32)
+  private String phoneNumber;
+
+  @Column(name = "full_name", length = 255)
+  private String fullName;
+
+  @Column(name = "password_hash", length = 255)
+  private String passwordHash;
+
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 16)
   private AccountRole role;
@@ -48,6 +60,21 @@ class UserAccountEntity {
     return entity;
   }
 
+  static UserAccountEntity createCustomer(
+      UUID id,
+      String fullName,
+      String email,
+      String phoneNumber,
+      String passwordHash,
+      Instant createdAt) {
+    UserAccountEntity entity = create(id, AccountRole.CUSTOMER, VerificationLevel.BASIC, createdAt);
+    entity.fullName = fullName;
+    entity.email = email;
+    entity.phoneNumber = phoneNumber;
+    entity.passwordHash = passwordHash;
+    return entity;
+  }
+
   UUID id() {
     return id;
   }
@@ -59,6 +86,21 @@ class UserAccountEntity {
 
   void setManualBlock(boolean blocked) {
     manuallyBlocked = blocked;
+  }
+
+  void activate() {
+    active = true;
+  }
+
+  void deactivate() {
+    active = false;
+  }
+
+  void upgradeVerification() {
+    if (verificationLevel == VerificationLevel.VERIFIED) {
+      throw new IllegalStateException("Account is already VERIFIED");
+    }
+    verificationLevel = VerificationLevel.VERIFIED;
   }
 
   void blockUntil(Instant blockedUntil) {

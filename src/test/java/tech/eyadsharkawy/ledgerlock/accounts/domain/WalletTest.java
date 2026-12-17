@@ -2,6 +2,7 @@ package tech.eyadsharkawy.ledgerlock.accounts.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -92,6 +93,103 @@ class WalletTest {
                 zero,
                 zero,
                 NOW));
+  }
+
+  @Test
+  void validatesMonetaryAmountsForScaleZeroNegativeAndNull() {
+    Wallet wallet = new Wallet(UUID.randomUUID());
+    wallet.credit(LedgerEntryType.TOP_UP, new BigDecimal("10"), "TOPUP-INT", "Integer", NOW);
+    wallet.credit(LedgerEntryType.TOP_UP, new BigDecimal("5.5"), "TOPUP-DEC", "One decimal", NOW);
+    assertEquals(new BigDecimal("15.50"), wallet.availableBalance());
+
+    BigDecimal extraScale = new BigDecimal("10.005");
+    BigDecimal zero = BigDecimal.ZERO;
+    BigDecimal negative = new BigDecimal("-1.00");
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> wallet.credit(LedgerEntryType.TOP_UP, extraScale, "TOPUP-SCALE", "Too precise", NOW));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> wallet.hold(extraScale, "PAY-SCALE", "Too precise", NOW));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> wallet.release(zero, "PAY-ZERO", "Zero release", NOW));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> wallet.capture(negative, "PAY-NEG", "Negative capture", NOW));
+    assertThrows(
+        NullPointerException.class,
+        () -> wallet.credit(LedgerEntryType.TOP_UP, null, "TOPUP-NULL", "Null amount", NOW));
+    assertThrows(
+        NullPointerException.class, () -> wallet.hold(null, "PAY-NULL", "Null amount", NOW));
+  }
+
+  @Test
+  void rejectsReleaseAndCaptureExceedingHeldBalanceOrWithInvalidAmounts() {
+    Wallet wallet = new Wallet(UUID.randomUUID());
+    wallet.credit(LedgerEntryType.TOP_UP, new BigDecimal("50.00"), "TOPUP-1", "Deposit", NOW);
+    wallet.hold(new BigDecimal("20.00"), "PAY-1", "Hold", NOW);
+
+    BigDecimal tooMuch = new BigDecimal("20.01");
+    BigDecimal zero = BigDecimal.ZERO;
+    BigDecimal negative = new BigDecimal("-5.00");
+    BigDecimal extraScale = new BigDecimal("1.005");
+
+    assertThrows(
+        InsufficientFundsException.class,
+        () -> wallet.release(tooMuch, "PAY-1", "Exceeds held", NOW));
+    assertThrows(
+        InsufficientFundsException.class,
+        () -> wallet.capture(tooMuch, "PAY-1", "Exceeds held", NOW));
+    assertThrows(
+        IllegalArgumentException.class, () -> wallet.release(zero, "PAY-1", "Zero release", NOW));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> wallet.release(negative, "PAY-1", "Negative release", NOW));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> wallet.release(extraScale, "PAY-1", "Extra scale release", NOW));
+    assertThrows(
+        IllegalArgumentException.class, () -> wallet.capture(zero, "PAY-1", "Zero capture", NOW));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> wallet.capture(negative, "PAY-1", "Negative capture", NOW));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> wallet.capture(extraScale, "PAY-1", "Extra scale capture", NOW));
+  }
+
+  @Test
+  void handlesCommissionReversalEdgeCases() {
+    Wallet emptyWallet = new Wallet(UUID.randomUUID());
+    BigDecimal recoveredZero =
+        emptyWallet.reverseCommission(new BigDecimal("5.00"), "PAY-0", "No funds", NOW);
+    assertEquals(new BigDecimal("0.00"), recoveredZero);
+    assertTrue(emptyWallet.entries().isEmpty());
+
+    Wallet walletWithHold = new Wallet(UUID.randomUUID());
+    walletWithHold.credit(
+        LedgerEntryType.TOP_UP, new BigDecimal("10.00"), "TOPUP-1", "Deposit", NOW);
+    walletWithHold.hold(new BigDecimal("10.00"), "PAY-H", "Held", NOW);
+    BigDecimal recoveredWithOnlyHeld =
+        walletWithHold.reverseCommission(new BigDecimal("5.00"), "PAY-1", "Held untouched", NOW);
+    assertEquals(new BigDecimal("0.00"), recoveredWithOnlyHeld);
+    assertEquals(new BigDecimal("0.00"), walletWithHold.availableBalance());
+    assertEquals(new BigDecimal("10.00"), walletWithHold.heldBalance());
+
+    BigDecimal zero = BigDecimal.ZERO;
+    BigDecimal negative = new BigDecimal("-1.00");
+    BigDecimal extraScale = new BigDecimal("1.005");
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> emptyWallet.reverseCommission(zero, "PAY-2", "Zero", NOW));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> emptyWallet.reverseCommission(negative, "PAY-3", "Negative", NOW));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> emptyWallet.reverseCommission(extraScale, "PAY-4", "Extra scale", NOW));
   }
 
   @Test

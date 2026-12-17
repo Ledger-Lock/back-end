@@ -13,4 +13,8 @@ interface UserAccountRepository extends JpaRepository<UserAccountEntity, UUID> {
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select account from UserAccountEntity account where account.id = :userId")
   Optional<UserAccountEntity> findByIdForUpdate(@Param("userId") UUID userId);
+
+  boolean existsByEmailIgnoreCase(String email);
+
+  boolean existsByPhoneNumber(String phoneNumber);
 }

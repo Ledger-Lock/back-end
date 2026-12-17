@@ -13,6 +13,10 @@ public interface AccountsService {
   /** Registers an account with a zero-balance EGP wallet and immutable audit record. */
   AccountProfile registerAccount(UUID id, AccountRole role, VerificationLevel verificationLevel);
 
+  /** Self-registers a BASIC CUSTOMER account with a zero-balance EGP wallet and system audit. */
+  AccountProfile registerCustomer(
+      String fullName, String email, String phoneNumber, String rawPassword);
+
   /** Returns account data needed for authorization and fraud evaluation. */
   AccountProfile getAccount(UUID userId);
 
@@ -21,6 +25,9 @@ public interface AccountsService {
 
   /** Returns a read-only wallet balance snapshot for the specified owner. */
   WalletSnapshot getWallet(UUID userId);
+
+  /** Returns the chronological ledger entry history for the specified owner's wallet. */
+  List<LedgerEntry> getLedgerHistory(UUID userId);
 
   /** Appends a top-up movement to the wallet and records its audit entry. */
   LedgerEntry creditTopUp(UUID userId, BigDecimal amount, String reference, String reason);
@@ -59,6 +66,15 @@ public interface AccountsService {
 
   /** Stores a temporary velocity block that expires at the supplied instant. */
   AccountProfile blockForVelocity(UUID userId, Instant blockedUntil, String reason);
+
+  /** Activates an account and writes an immutable audit record. */
+  AccountProfile activateAccount(UUID userId, String reason);
+
+  /** Deactivates an account and writes an immutable audit record. */
+  AccountProfile deactivateAccount(UUID userId, String reason);
+
+  /** Upgrades an account from BASIC to VERIFIED and writes an immutable audit record. */
+  AccountProfile upgradeVerification(UUID userId, String reason);
 
   /** Returns immutable ledger movements recorded for a payment reference in chronological order. */
   List<LedgerEntry> getEntriesForPaymentReference(String paymentReference);

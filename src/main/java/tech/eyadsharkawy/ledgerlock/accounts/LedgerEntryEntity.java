@@ -65,6 +65,10 @@ class LedgerEntryEntity {
     return entity;
   }
 
+  BigDecimal amount() {
+    return amount;
+  }
+
   LedgerEntry toDomain() {
     return new LedgerEntry(
         id,

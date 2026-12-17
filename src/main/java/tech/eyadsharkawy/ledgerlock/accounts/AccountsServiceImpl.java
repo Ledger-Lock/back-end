@@ -5,10 +5,13 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.InsufficientFundsException;
@@ -29,6 +32,7 @@ class AccountsServiceImpl implements AccountsService {
   private static final String ENTITY_TYPE_PAYMENT = "PAYMENT";
   private static final String ENTITY_TYPE_USER = "USER";
   private static final String ENTITY_TYPE_WALLET = "WALLET";
+  private static final String PAYMENT_REFERENCE_SUFFIX = " for payment reference: ";
   private static final int MONEY_PRECISION = 19;
 
   private final UserAccountRepository accountRepository;
@@ -37,6 +41,7 @@ class AccountsServiceImpl implements AccountsService {
   private final CommissionRecoveryRepository commissionRecoveryRepository;
   private final AuditService auditService;
   private final SecurityActorProvider actorProvider;
+  private final PasswordEncoder passwordEncoder;
   private final Clock clock;
 
   AccountsServiceImpl(
@@ -46,6 +51,7 @@ class AccountsServiceImpl implements AccountsService {
       CommissionRecoveryRepository commissionRecoveryRepository,
       AuditService auditService,
       SecurityActorProvider actorProvider,
+      PasswordEncoder passwordEncoder,
       Clock clock) {
     this.accountRepository = accountRepository;
     this.walletRepository = walletRepository;
@@ -53,6 +59,7 @@ class AccountsServiceImpl implements AccountsService {
     this.commissionRecoveryRepository = commissionRecoveryRepository;
     this.auditService = auditService;
     this.actorProvider = actorProvider;
+    this.passwordEncoder = passwordEncoder;
     this.clock = clock;
   }
 
@@ -72,6 +79,70 @@ class AccountsServiceImpl implements AccountsService {
     walletRepository.save(WalletEntity.create(UUID.randomUUID(), id, clock));
     auditService.log("ACCOUNT_REGISTERED", ENTITY_TYPE_USER, id.toString(), "Account registered");
     return account.toProfile();
+  }
+
+  @Override
+  @Transactional
+  public AccountProfile registerCustomer(
+      String fullName, String email, String phoneNumber, String rawPassword) {
+    String normalizedName = requireNonBlank(fullName, "fullName");
+    String normalizedEmail = requireNonBlank(email, "email").toLowerCase(Locale.ROOT);
+    if (!isValidEmail(normalizedEmail)) {
+      throw new IllegalArgumentException("email must be a valid email address");
+    }
+    String normalizedPhone = requireNonBlank(phoneNumber, "phoneNumber");
+    String validatedPassword = requireNonBlank(rawPassword, "password");
+
+    if (accountRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+      throw new DuplicateAccountException("Email already registered");
+    }
+    if (accountRepository.existsByPhoneNumber(normalizedPhone)) {
+      throw new DuplicateAccountException("Phone number already registered");
+    }
+
+    UUID id = UUID.randomUUID();
+    String passwordHash = passwordEncoder.encode(validatedPassword);
+    UserAccountEntity account =
+        accountRepository.save(
+            UserAccountEntity.createCustomer(
+                id,
+                normalizedName,
+                normalizedEmail,
+                normalizedPhone,
+                passwordHash,
+                Instant.now(clock)));
+    walletRepository.save(WalletEntity.create(UUID.randomUUID(), id, clock));
+    actorProvider.runAsSystem(
+        () -> {
+          auditService.log(
+              "CUSTOMER_REGISTERED", ENTITY_TYPE_USER, id.toString(), "Customer self-registered");
+          return null;
+        });
+    return account.toProfile();
+  }
+
+  private static boolean isValidEmail(String email) {
+    for (int i = 0; i < email.length(); i++) {
+      if (Character.isWhitespace(email.charAt(i))) {
+        return false;
+      }
+    }
+    int atIndex = email.indexOf('@');
+    if (atIndex <= 0 || atIndex != email.lastIndexOf('@')) {
+      return false;
+    }
+    String domain = email.substring(atIndex + 1);
+    int dotIndex = domain.indexOf('.');
+    return dotIndex > 0 && !domain.endsWith(".") && !domain.contains("..");
+  }
+
+  private static String requireNonBlank(String value, String name) {
+    Objects.requireNonNull(value, name + " must not be null");
+    String trimmed = value.trim();
+    if (trimmed.isEmpty()) {
+      throw new IllegalArgumentException(name + " must not be blank");
+    }
+    return trimmed;
   }
 
   @Override
@@ -99,8 +170,21 @@ class AccountsServiceImpl implements AccountsService {
   }
 
   @Override
+  @Transactional(readOnly = true)
+  public List<LedgerEntry> getLedgerHistory(UUID userId) {
+    WalletEntity wallet =
+        walletRepository
+            .findByUserId(userId)
+            .orElseThrow(() -> new NoSuchElementException(WALLET_NOT_FOUND + userId));
+    return ledgerEntryRepository.findByWalletIdOrderByCreatedAtAscIdAsc(wallet.id()).stream()
+        .map(LedgerEntryEntity::toDomain)
+        .toList();
+  }
+
+  @Override
   @Transactional
   public LedgerEntry creditTopUp(UUID userId, BigDecimal amount, String reference, String reason) {
+    requireActiveAccount(userId);
     return move(
         userId,
         reference,
@@ -127,19 +211,22 @@ class AccountsServiceImpl implements AccountsService {
   @Override
   @Transactional
   public LedgerEntry placeHold(UUID userId, BigDecimal amount, String reference, String reason) {
-    return move(
-        userId,
-        reference,
-        "PAYMENT_HOLD_PLACED",
-        ENTITY_TYPE_PAYMENT,
-        reason,
-        wallet -> wallet.hold(amount, reference, reason, Instant.now(clock)));
+    requireActiveAccount(userId);
+    WalletEntity entity = lockWallet(userId);
+    requireNoExistingMovement(entity.id(), reference, LedgerEntryType.HOLD, "Hold already exists");
+    Wallet wallet = entity.toDomain();
+    LedgerEntry movement = wallet.hold(amount, reference, reason, Instant.now(clock));
+    persistMovement(entity, wallet, movement);
+    auditService.log("PAYMENT_HOLD_PLACED", ENTITY_TYPE_PAYMENT, reference, reason);
+    return movement;
   }
 
   @Override
   @Transactional
   public boolean tryPlaceHold(UUID userId, BigDecimal amount, String reference, String reason) {
+    requireActiveAccount(userId);
     WalletEntity entity = lockWallet(userId);
+    requireNoExistingMovement(entity.id(), reference, LedgerEntryType.HOLD, "Hold already exists");
     Wallet wallet = entity.toDomain();
     LedgerEntry movement;
     try {
@@ -155,25 +242,25 @@ class AccountsServiceImpl implements AccountsService {
   @Override
   @Transactional
   public LedgerEntry releaseHold(UUID userId, BigDecimal amount, String reference, String reason) {
-    return move(
-        userId,
-        reference,
-        "PAYMENT_HOLD_RELEASED",
-        ENTITY_TYPE_PAYMENT,
-        reason,
-        wallet -> wallet.release(amount, reference, reason, Instant.now(clock)));
+    WalletEntity entity = lockWallet(userId);
+    requireHoldForSettlement(entity.id(), reference, amount);
+    Wallet wallet = entity.toDomain();
+    LedgerEntry movement = wallet.release(amount, reference, reason, Instant.now(clock));
+    persistMovement(entity, wallet, movement);
+    auditService.log("PAYMENT_HOLD_RELEASED", ENTITY_TYPE_PAYMENT, reference, reason);
+    return movement;
   }
 
   @Override
   @Transactional
   public LedgerEntry captureHold(UUID userId, BigDecimal amount, String reference, String reason) {
-    return move(
-        userId,
-        reference,
-        "PAYMENT_FUNDS_CAPTURED",
-        ENTITY_TYPE_PAYMENT,
-        reason,
-        wallet -> wallet.capture(amount, reference, reason, Instant.now(clock)));
+    WalletEntity entity = lockWallet(userId);
+    requireHoldForSettlement(entity.id(), reference, amount);
+    Wallet wallet = entity.toDomain();
+    LedgerEntry movement = wallet.capture(amount, reference, reason, Instant.now(clock));
+    persistMovement(entity, wallet, movement);
+    auditService.log("PAYMENT_FUNDS_CAPTURED", ENTITY_TYPE_PAYMENT, reference, reason);
+    return movement;
   }
 
   @Override
@@ -346,6 +433,46 @@ class AccountsServiceImpl implements AccountsService {
   }
 
   @Override
+  @Transactional
+  public AccountProfile activateAccount(UUID userId, String reason) {
+    requireSupportOrAdmin();
+    UserAccountEntity account = lockAccountEntity(userId);
+    account.activate();
+    accountRepository.save(account);
+    auditService.log("ACCOUNT_ACTIVATED", ENTITY_TYPE_USER, userId.toString(), reason);
+    return account.toProfile();
+  }
+
+  @Override
+  @Transactional
+  public AccountProfile deactivateAccount(UUID userId, String reason) {
+    requireSupportOrAdmin();
+    UserAccountEntity account = lockAccountEntity(userId);
+    account.deactivate();
+    accountRepository.save(account);
+    auditService.log("ACCOUNT_DEACTIVATED", ENTITY_TYPE_USER, userId.toString(), reason);
+    return account.toProfile();
+  }
+
+  @Override
+  @Transactional
+  public AccountProfile upgradeVerification(UUID userId, String reason) {
+    requireSupportOrAdmin();
+    UserAccountEntity account = lockAccountEntity(userId);
+    account.upgradeVerification();
+    accountRepository.save(account);
+    auditService.log("ACCOUNT_VERIFICATION_UPGRADED", ENTITY_TYPE_USER, userId.toString(), reason);
+    return account.toProfile();
+  }
+
+  private void requireSupportOrAdmin() {
+    try {
+      actorProvider.requireRole("SUPPORT");
+    } catch (AccessDeniedException _) {
+      actorProvider.requireRole("ADMIN");
+    }
+  }
+
   @Transactional(readOnly = true)
   public List<LedgerEntry> getEntriesForPaymentReference(String paymentReference) {
     if (paymentReference == null || paymentReference.isBlank()) {
@@ -394,9 +521,42 @@ class AccountsServiceImpl implements AccountsService {
     return lockAccountEntity(userId).toProfile();
   }
 
+  private void requireActiveAccount(UUID userId) {
+    if (!lockAccountEntity(userId).toProfile().active()) {
+      throw new IllegalStateException("Account is inactive: " + userId);
+    }
+  }
+
   private WalletEntity lockWallet(UUID userId) {
     return walletRepository
         .findByUserIdForUpdate(userId)
         .orElseThrow(() -> new NoSuchElementException(WALLET_NOT_FOUND + userId));
+  }
+
+  private void requireHoldForSettlement(UUID walletId, String reference, BigDecimal amount) {
+    Objects.requireNonNull(amount, "amount must not be null");
+    LedgerEntryEntity hold =
+        ledgerEntryRepository
+            .findByWalletIdAndPaymentReferenceAndType(walletId, reference, LedgerEntryType.HOLD)
+            .orElseThrow(
+                () ->
+                    new IllegalStateException(
+                        "Hold not found" + PAYMENT_REFERENCE_SUFFIX + reference));
+    if (hold.amount().compareTo(amount) != 0) {
+      throw new IllegalArgumentException(
+          "Settlement amount does not match original hold" + PAYMENT_REFERENCE_SUFFIX + reference);
+    }
+    requireNoExistingMovement(
+        walletId, reference, LedgerEntryType.RELEASE, "Hold already released");
+    requireNoExistingMovement(
+        walletId, reference, LedgerEntryType.CAPTURE, "Hold already captured");
+  }
+
+  private void requireNoExistingMovement(
+      UUID walletId, String reference, LedgerEntryType type, String message) {
+    if (ledgerEntryRepository.existsByWalletIdAndPaymentReferenceAndType(
+        walletId, reference, type)) {
+      throw new IllegalStateException(message + PAYMENT_REFERENCE_SUFFIX + reference);
+    }
   }
 }

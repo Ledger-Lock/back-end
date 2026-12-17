@@ -1,0 +1,42 @@
+package tech.eyadsharkawy.ledgerlock.accounts;
+
+import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@RestControllerAdvice(assignableTypes = AuthController.class)
+class AccountsExceptionHandler {
+
+  private static final String ERROR_KEY = "error";
+
+  @ExceptionHandler(MethodArgumentNotValidException.class)
+  ResponseEntity<Map<String, String>> handleValidation() {
+    return ResponseEntity.badRequest().body(Map.of(ERROR_KEY, "Invalid registration request"));
+  }
+
+  @ExceptionHandler(DuplicateAccountException.class)
+  ResponseEntity<Map<String, String>> handleDuplicateAccount(DuplicateAccountException ex) {
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(ERROR_KEY, ex.getMessage()));
+  }
+
+  @ExceptionHandler(IllegalArgumentException.class)
+  ResponseEntity<Map<String, String>> handleIllegalArgument(IllegalArgumentException ex) {
+    String message = ex.getMessage() == null ? "Invalid request" : ex.getMessage();
+    return ResponseEntity.badRequest().body(Map.of(ERROR_KEY, message));
+  }
+
+  @ExceptionHandler(DataIntegrityViolationException.class)
+  ResponseEntity<Map<String, String>> handleConflict(DataIntegrityViolationException ex) {
+    String message = ex.getMostSpecificCause().getMessage();
+    if (message != null
+        && (message.contains("uq_users_email") || message.contains("uq_users_phone_number"))) {
+      return ResponseEntity.status(HttpStatus.CONFLICT)
+          .body(Map.of(ERROR_KEY, "Email or phone number already registered"));
+    }
+    throw ex;
+  }
+}
