@@ -1,6 +1,14 @@
 spring:
   application:
     name: ledger-lock
+  threads:
+    virtual:
+      enabled: true
+  jpa:
+    open-in-view: false
+  datasource:
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:40}
   kafka:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer

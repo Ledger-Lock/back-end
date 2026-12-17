@@ -1,0 +1,139 @@
+name: Performance Load Test (k6)
+
+on:
+  workflow_dispatch:
+    inputs:
+      rate:
+        description: Target payments per second (NFR = 100)
+        required: false
+        default: '100'
+      duration:
+        description: Load test duration (NFR = 60s)
+        required: false
+        default: '60s'
+      p95_threshold_ms:
+        description: Maximum allowed p95 latency in milliseconds (NFR = 500)
+        required: false
+        default: '500'
+
+permissions:
+  contents: read
+
+jobs:
+  k6-load-test:
+    name: k6 Sustained Load & Ledger Invariants
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Configure Docker Hub mirror
+        run: |
+          sudo mkdir -p /etc/docker
+          if [ -f /etc/docker/daemon.json ]; then
+            jq '. + {"registry-mirrors": ((."registry-mirrors" // []) + ["https://mirror.gcr.io"] | unique)}' /etc/docker/daemon.json | sudo tee /etc/docker/daemon.json.tmp > /dev/null
+            sudo mv /etc/docker/daemon.json.tmp /etc/docker/daemon.json
+          else
+            echo '{"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee /etc/docker/daemon.json > /dev/null
+          fi
+          sudo systemctl restart docker
+          docker info --format '{{.RegistryConfig.Mirrors}}'
+
+      - name: Start full stack via Docker Compose
+        env:
+          MOCK_BILLERS: 'true'
+          DEV_HEADER_AUTH: 'true'
+        run: docker compose up --build -d
+
+      - name: Wait for Backend Actuator Health
+        run: |
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8080/actuator/health | grep -q '"status":"UP"'; then
+              echo "LedgerLock backend is UP and healthy."
+              exit 0
+            fi
+            echo "Waiting for ledger-lock-backend ($i/40)..."
+            sleep 3
+          done
+          docker compose logs
+          exit 1
+
+      - name: Seed load-test customer wallets
+        run: |
+          docker exec -i ledger-lock-postgres psql -v ON_ERROR_STOP=1 -U ledger_lock -d ledger_lock < perf/seed-load-test-users.sql
+
+      - name: Warm up JVM and connection pools
+        run: |
+          for i in $(seq 1496 1500); do
+            UID="10000000-0000-0000-0000-$(printf '%012d' "$i")"
+            curl -fsS -o /dev/null -X POST http://127.0.0.1:8080/api/v1/payments \
+              -H 'Content-Type: application/json' \
+              -H "Idempotency-Key: warmup-$i" \
+              -H "X-Actor-Id: $UID" \
+              -H 'X-Actor-Role: CUSTOMER' \
+              -d "{\"payerUserId\":\"$UID\",\"billerCode\":\"ELECTROCO\",\"serviceCategory\":\"ELECTRICITY\",\"billAmount\":10.00,\"customerIdentifier\":\"12345678\"}"
+          done
+
+      - name: Run k6 load test
+        env:
+          K6_RATE: ${{ inputs.rate }}
+          K6_DURATION: ${{ inputs.duration }}
+          K6_P95_THRESHOLD_MS: ${{ inputs.p95_threshold_ms }}
+        run: |
+          mkdir -p perf-results
+          chmod 777 perf-results
+          docker run --rm --network host \
+            -v "${{ github.workspace }}/perf:/perf:ro" \
+            -v "${{ github.workspace }}/perf-results:/results" \
+            -e BASE_URL=http://127.0.0.1:8080 \
+            -e RATE="$K6_RATE" \
+            -e DURATION="$K6_DURATION" \
+            -e P95_THRESHOLD_MS="$K6_P95_THRESHOLD_MS" \
+            grafana/k6:latest run --summary-export=/results/k6-summary.json /perf/payment-load-test.js
+
+      - name: Verify post-load ledger invariants
+        if: always()
+        run: |
+          INVARIANTS=$(docker exec -i ledger-lock-postgres psql -v ON_ERROR_STOP=1 -U ledger_lock -d ledger_lock -t -A -F',' < perf/verify-ledger-invariants.sql)
+          echo "Ledger invariant counts (negative,mismatched,duplicate_capture): $INVARIANTS"
+          COMPLETED_COUNT=$(docker exec ledger-lock-postgres psql -v ON_ERROR_STOP=1 -U ledger_lock -d ledger_lock -t -A -c "SELECT count(*) FROM payments WHERE status = 'COMPLETED';")
+
+          {
+            echo "## LedgerLock Performance Load Test Summary"
+            echo ""
+            if [ -f perf-results/k6-summary.json ]; then
+              TOTAL_REQS=$(jq -r '.metrics.http_reqs.values.count // .metrics.http_reqs.count // "N/A"' perf-results/k6-summary.json)
+              RPS=$(jq -r '.metrics.http_reqs.values.rate // .metrics.http_reqs.rate // "N/A"' perf-results/k6-summary.json)
+              P95=$(jq -r '.metrics.http_req_duration.values["p(95)"] // .metrics.http_req_duration["p(95)"] // "N/A"' perf-results/k6-summary.json)
+              FAIL_RATE=$(jq -r '.metrics.http_req_failed.values.rate // .metrics.http_req_failed.rate // "N/A"' perf-results/k6-summary.json)
+              echo "| Metric | Value |"
+              echo "|:-------|:------|"
+              echo "| Total HTTP Requests | $TOTAL_REQS |"
+              echo "| Achieved Throughput (req/s) | $RPS |"
+              echo "| Latency p95 (ms) | $P95 |"
+              echo "| HTTP Failure Rate | $FAIL_RATE |"
+            else
+              echo "k6 summary file was not generated."
+            fi
+            echo "| Completed Payments (DB) | $COMPLETED_COUNT |"
+            echo "| Ledger Invariants (negative,mismatched,duplicate) | $INVARIANTS |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$INVARIANTS" != "0,0,0" ]; then
+            echo "Ledger invariant violation detected: $INVARIANTS"
+            exit 1
+          fi
+
+      - name: Upload k6 summary artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-load-test-summary
+          path: perf-results/k6-summary.json
+          if-no-files-found: ignore
+
+      - name: Tear down stack
+        if: always()
+        run: docker compose down -v

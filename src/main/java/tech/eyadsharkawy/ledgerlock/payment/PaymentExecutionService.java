@@ -93,6 +93,31 @@ public class PaymentExecutionService {
   }
 
   /**
+   * Starts an idempotent payment, places a hold when risk checks pass, and transitions newly held
+   * payments to {@code SENT_TO_BILLER} in a single database transaction.
+   */
+  @Transactional
+  public PaymentExecutionResult startAndMarkSentToBiller(PaymentRequest request) {
+    Objects.requireNonNull(request, "request must not be null");
+    return withMdc(
+        request.paymentReference(),
+        request.billerCode(),
+        () -> {
+          PaymentExecutionResult started = startPaymentInTransaction(request);
+          Payment payment = started.payment();
+          if (started.duplicate() || payment.status() != PaymentStatus.FUNDS_HELD) {
+            return started;
+          }
+          Payment dispatched =
+              paymentLifecycleService.transitionPayment(
+                  payment.id(),
+                  PaymentStatus.SENT_TO_BILLER,
+                  "Payment request dispatched to biller");
+          return new PaymentExecutionResult(dispatched, false, Optional.empty());
+        });
+  }
+
+  /**
    * Creates an idempotent payment, rejects risky requests before a hold, and holds the total only
    * after every fraud rule passes.
    */
@@ -136,13 +161,32 @@ public class PaymentExecutionService {
   /** Captures a settled payment and posts its fee revenue and agent commission exactly once. */
   @Transactional
   public PaymentExecutionResult complete(UUID paymentId, String reason) {
+    return completeLocked(paymentId, reason, null);
+  }
+
+  /** Persists the optional biller reference and captures a settled payment in one transaction. */
+  @Transactional
+  public PaymentExecutionResult complete(
+      UUID paymentId, String reason, String billerTransactionId) {
+    return completeLocked(paymentId, reason, billerTransactionId);
+  }
+
+  private PaymentExecutionResult completeLocked(
+      UUID paymentId, String reason, String billerTransactionId) {
     Payment payment = paymentLifecycleService.getPaymentForUpdate(paymentId);
     PaymentIntentEntity intent = requireIntent(paymentId);
     actorProvider.requireActorOrRole(intent.initiatedByUserId(), ROLE_ADMIN, ROLE_SUPPORT);
     return withMdc(
         payment.paymentReference(),
         intent.billerCode(),
-        () -> completeInTransaction(payment, intent, reason));
+        () -> {
+          Payment updated =
+              billerTransactionId != null && !billerTransactionId.isBlank()
+                  ? paymentLifecycleService.recordBillerTransactionId(
+                      paymentId, billerTransactionId)
+                  : payment;
+          return completeInTransaction(updated, intent, reason);
+        });
   }
 
   /** Releases held funds after an explicit biller failure; UNKNOWN is never auto-refunded. */

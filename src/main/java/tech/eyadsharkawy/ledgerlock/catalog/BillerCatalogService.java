@@ -4,12 +4,13 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tech.eyadsharkawy.ledgerlock.catalog.CatalogDtos.BillerDto;
-import tech.eyadsharkawy.ledgerlock.catalog.CatalogDtos.BillerSummary;
 import tech.eyadsharkawy.ledgerlock.catalog.CatalogDtos.BillerUpsert;
 import tech.eyadsharkawy.ledgerlock.catalog.CatalogDtos.FieldDto;
 import tech.eyadsharkawy.ledgerlock.catalog.CatalogDtos.ServiceDto;
@@ -23,10 +24,14 @@ public class BillerCatalogService {
   private static final String BILLER_NOT_FOUND_PREFIX = "Biller not found: ";
 
   private final BillerRepository billerRepository;
+  private final BillerRulesLoader rulesLoader;
   private final Clock clock;
+  private final ConcurrentMap<String, ServiceRules> rulesCache = new ConcurrentHashMap<>();
 
-  BillerCatalogService(BillerRepository billerRepository, Clock clock) {
+  BillerCatalogService(
+      BillerRepository billerRepository, BillerRulesLoader rulesLoader, Clock clock) {
     this.billerRepository = billerRepository;
+    this.rulesLoader = rulesLoader;
     this.clock = clock;
   }
 
@@ -72,6 +77,7 @@ public class BillerCatalogService {
     BillerEntity biller =
         billerRepository.save(
             new BillerEntity(code, request.name().trim(), request.protocol(), clock));
+    rulesCache.clear();
     log.info("Admin created biller {} (id={})", biller.code(), biller.id());
     return toDto(biller, false);
   }
@@ -83,6 +89,7 @@ public class BillerCatalogService {
     biller.setName(request.name().trim());
     biller.setProtocol(request.protocol());
     biller.touch(clock);
+    rulesCache.clear();
     log.info("Admin updated biller {} (id={})", biller.code(), biller.id());
     return toDto(biller, false);
   }
@@ -93,6 +100,7 @@ public class BillerCatalogService {
     BillerEntity biller = find(code);
     biller.setActive(active);
     biller.touch(clock);
+    rulesCache.clear();
     log.info(
         "Admin {} biller {} (id={})", active ? "enabled" : "disabled", biller.code(), biller.id());
     return toDto(biller, false);
@@ -117,6 +125,7 @@ public class BillerCatalogService {
     biller.services().add(service);
     biller.touch(clock);
     billerRepository.flush();
+    rulesCache.clear();
     log.info(
         "Admin added service {} to biller {} (serviceId={})",
         serviceCode,
@@ -145,6 +154,7 @@ public class BillerCatalogService {
       applyFields(service, request.fields());
     }
     biller.touch(clock);
+    rulesCache.clear();
     log.info(
         "Admin updated service {} on biller {} (serviceId={})",
         service.serviceCode(),
@@ -154,27 +164,22 @@ public class BillerCatalogService {
   }
 
   /** Returns detached validation rules for one biller service for the integration layer. */
-  @Transactional(readOnly = true)
   public ServiceRules rules(String billerCode, String serviceCode) {
-    BillerEntity biller = find(billerCode);
-    BillerServiceEntity service = findService(biller, serviceCode);
-    return new ServiceRules(
-        service.id(),
-        new BillerSummary(biller.code(), biller.protocol(), biller.active()),
-        service.serviceCode(),
-        service.active(),
-        service.minAmount(),
-        service.maxAmount(),
-        toFieldDtos(service));
+    String key = normalize(billerCode) + ":" + normalize(serviceCode);
+    return rulesCache.computeIfAbsent(key, _ -> rulesLoader.load(billerCode, serviceCode));
   }
 
   private BillerEntity find(String code) {
+    return findInRepository(billerRepository, code);
+  }
+
+  static BillerEntity findInRepository(BillerRepository billerRepository, String code) {
     return billerRepository
         .findByCode(normalize(code))
         .orElseThrow(() -> new BillerNotFoundException(BILLER_NOT_FOUND_PREFIX + code));
   }
 
-  private BillerServiceEntity findService(BillerEntity biller, String serviceCode) {
+  static BillerServiceEntity findService(BillerEntity biller, String serviceCode) {
     String normalized = normalize(serviceCode);
     return biller.services().stream()
         .filter(service -> service.serviceCode().equals(normalized))
@@ -212,7 +217,7 @@ public class BillerCatalogService {
     }
   }
 
-  private static List<FieldDto> toFieldDtos(BillerServiceEntity service) {
+  static List<FieldDto> toFieldDtos(BillerServiceEntity service) {
     return service.fields().stream()
         .map(field -> new FieldDto(field.name(), field.label(), field.pattern(), field.required()))
         .toList();

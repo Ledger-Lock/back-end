@@ -114,17 +114,16 @@ class PaymentOrchestrationServiceTest {
     authenticate(actorId, "ROLE_CUSTOMER");
     when(catalogService.rules("ELECTROCO", "ELECTRICITY")).thenReturn(electroCoRules());
 
-    Payment held = heldPayment("LL-OK");
-    when(executionService.startPayment(any()))
-        .thenReturn(new PaymentExecutionResult(held, false, Optional.empty()));
-    when(executionService.markSentToBiller(held.id())).thenReturn(held);
+    Payment sent = heldPayment("LL-OK");
+    when(executionService.startAndMarkSentToBiller(any()))
+        .thenReturn(new PaymentExecutionResult(sent, false, Optional.empty()));
     when(integrationService.pay(any(BillerPaymentRequest.class)))
         .thenReturn(BillerPaymentResult.confirmed("LL-OK", "ELC-TX-99"));
 
     Payment completed = heldPayment("LL-OK");
     completed.transitionTo(PaymentStatus.SENT_TO_BILLER, "Dispatched");
     completed.transitionTo(PaymentStatus.COMPLETED, "Biller confirmed payment");
-    when(executionService.complete(held.id(), "Biller confirmed payment"))
+    when(executionService.complete(sent.id(), "Biller confirmed payment", "ELC-TX-99"))
         .thenReturn(new PaymentExecutionResult(completed, false, Optional.empty()));
     when(queryService.getPaymentView("LL-OK"))
         .thenReturn(viewFor("LL-OK", PaymentStatus.COMPLETED, "ELC-TX-99"));
@@ -142,8 +141,7 @@ class PaymentOrchestrationServiceTest {
                 "LL-OK"),
             null);
 
-    verify(lifecycleService).recordBillerTransactionId(held.id(), "ELC-TX-99");
-    verify(executionService).complete(held.id(), "Biller confirmed payment");
+    verify(executionService).complete(sent.id(), "Biller confirmed payment", "ELC-TX-99");
     assertEquals(PaymentStatus.COMPLETED, view.status());
     assertEquals("ELC-TX-99", view.billerTransactionId());
     assertFalse(view.duplicate());
@@ -156,9 +154,8 @@ class PaymentOrchestrationServiceTest {
     when(catalogService.rules("ELECTROCO", "ELECTRICITY")).thenReturn(electroCoRules());
 
     Payment refusedPayment = heldPayment("LL-REFUSED");
-    when(executionService.startPayment(any()))
+    when(executionService.startAndMarkSentToBiller(any()))
         .thenReturn(new PaymentExecutionResult(refusedPayment, false, Optional.empty()));
-    when(executionService.markSentToBiller(refusedPayment.id())).thenReturn(refusedPayment);
     when(integrationService.pay(any()))
         .thenReturn(BillerPaymentResult.refused("LL-REFUSED", "INVALID_METER", "Meter unknown"));
     when(executionService.fail(refusedPayment.id(), "INVALID_METER: Meter unknown"))
@@ -181,9 +178,8 @@ class PaymentOrchestrationServiceTest {
     assertEquals(PaymentStatus.REFUNDED, refusedView.status());
 
     Payment unknownPayment = heldPayment("LL-UNK");
-    when(executionService.startPayment(any()))
+    when(executionService.startAndMarkSentToBiller(any()))
         .thenReturn(new PaymentExecutionResult(unknownPayment, false, Optional.empty()));
-    when(executionService.markSentToBiller(unknownPayment.id())).thenReturn(unknownPayment);
     when(integrationService.pay(any()))
         .thenReturn(BillerPaymentResult.unknown("LL-UNK", "TIMEOUT", "Biller timed out"));
     when(executionService.markUnknown(unknownPayment.id(), "TIMEOUT: Biller timed out"))
@@ -213,9 +209,8 @@ class PaymentOrchestrationServiceTest {
     when(catalogService.rules("ELECTROCO", "ELECTRICITY")).thenReturn(electroCoRules());
 
     Payment pendingPayment = heldPayment("LL-PEND");
-    when(executionService.startPayment(any()))
+    when(executionService.startAndMarkSentToBiller(any()))
         .thenReturn(new PaymentExecutionResult(pendingPayment, false, Optional.empty()));
-    when(executionService.markSentToBiller(pendingPayment.id())).thenReturn(pendingPayment);
     when(integrationService.pay(any()))
         .thenReturn(BillerPaymentResult.pending("LL-PEND", "TOP-123"));
     when(queryService.getPaymentView("LL-PEND"))
@@ -235,10 +230,11 @@ class PaymentOrchestrationServiceTest {
             null);
     verify(lifecycleService).recordBillerTransactionId(pendingPayment.id(), "TOP-123");
     verify(executionService, never()).complete(any(), anyString());
+    verify(executionService, never()).complete(any(), anyString(), anyString());
     assertEquals(PaymentStatus.SENT_TO_BILLER, pendingView.status());
 
     Payment replayPayment = heldPayment("LL-REPLAY");
-    when(executionService.startPayment(any()))
+    when(executionService.startAndMarkSentToBiller(any()))
         .thenReturn(
             new PaymentExecutionResult(
                 replayPayment,
@@ -286,7 +282,7 @@ class PaymentOrchestrationServiceTest {
     assertThrows(
         BillerValidationException.class,
         () -> orchestrationService.executePayment(invalidRequest, null));
-    verify(executionService, never()).startPayment(any());
+    verify(executionService, never()).startAndMarkSentToBiller(any());
     verify(feeCalculator, never()).calculate(anyString(), any(), any(), anyBoolean());
   }
 
