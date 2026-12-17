@@ -64,4 +64,22 @@ class LedgerEntryEntity {
     entity.createdAt = entry.createdAt();
     return entity;
   }
+
+  BigDecimal amount() {
+    return amount;
+  }
+
+  LedgerEntry toDomain() {
+    return new LedgerEntry(
+        id,
+        walletId,
+        accountCode,
+        type,
+        amount,
+        paymentReference,
+        reason,
+        availableAfter,
+        heldAfter,
+        createdAt);
+  }
 }

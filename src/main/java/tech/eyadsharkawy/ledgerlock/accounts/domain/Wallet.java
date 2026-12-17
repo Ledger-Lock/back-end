@@ -135,7 +135,10 @@ public final class Wallet {
 
   private static BigDecimal positiveAmount(BigDecimal amount) {
     Objects.requireNonNull(amount, "amount must not be null");
-    BigDecimal value = amount.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+    if (amount.stripTrailingZeros().scale() > MONEY_SCALE) {
+      throw new IllegalArgumentException("amount must not have more than 2 decimal places");
+    }
+    BigDecimal value = amount.setScale(MONEY_SCALE, RoundingMode.UNNECESSARY);
     if (value.signum() <= 0) {
       throw new IllegalArgumentException("amount must be positive");
     }
@@ -144,7 +147,10 @@ public final class Wallet {
 
   private static BigDecimal nonNegativeBalance(BigDecimal balance, String name) {
     Objects.requireNonNull(balance, name + " must not be null");
-    BigDecimal value = balance.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+    if (balance.stripTrailingZeros().scale() > MONEY_SCALE) {
+      throw new IllegalArgumentException(name + " must not have more than 2 decimal places");
+    }
+    BigDecimal value = balance.setScale(MONEY_SCALE, RoundingMode.UNNECESSARY);
     if (value.signum() < 0) {
       throw new IllegalArgumentException(name + " must not be negative");
     }
