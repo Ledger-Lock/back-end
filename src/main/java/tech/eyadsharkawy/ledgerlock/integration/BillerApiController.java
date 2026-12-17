@@ -5,7 +5,6 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -65,44 +64,42 @@ class BillerApiController {
       description =
           "Validates caller fields against the catalog and queries the upstream biller for the"
               + " current amount due.")
-  @ApiResponses({
-    @ApiResponse(responseCode = "200", description = "Bill inquiry succeeded"),
-    @ApiResponse(
-        responseCode = "400",
-        description = "Invalid inquiry request or field validation failure",
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class))),
-    @ApiResponse(
-        responseCode = "404",
-        description = DESC_BILLER_OR_SERVICE_NOT_FOUND,
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class))),
-    @ApiResponse(
-        responseCode = "422",
-        description = "Inquiry not supported by biller or rejected upstream",
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class))),
-    @ApiResponse(
-        responseCode = "502",
-        description = DESC_BILLER_UNAVAILABLE,
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class))),
-    @ApiResponse(
-        responseCode = "504",
-        description = DESC_BILLER_TIMEOUT,
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class)))
-  })
+  @ApiResponse(responseCode = "200", description = "Bill inquiry succeeded")
+  @ApiResponse(
+      responseCode = "400",
+      description = "Invalid inquiry request or field validation failure",
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
+      responseCode = "404",
+      description = DESC_BILLER_OR_SERVICE_NOT_FOUND,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
+      responseCode = "422",
+      description = "Inquiry not supported by biller or rejected upstream",
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
+      responseCode = "502",
+      description = DESC_BILLER_UNAVAILABLE,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
+      responseCode = "504",
+      description = DESC_BILLER_TIMEOUT,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   InquiryResult inquire(@Valid @RequestBody InquiryRequest request) {
     return integration.inquire(request);
   }
@@ -113,44 +110,42 @@ class BillerApiController {
       description =
           "Validates inputs and amount bounds, then dispatches the payment to the target biller"
               + " adapter.")
-  @ApiResponses({
-    @ApiResponse(responseCode = "200", description = "Payment dispatched to biller"),
-    @ApiResponse(
-        responseCode = "400",
-        description = "Invalid payment request, amount out of range, or field validation failure",
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class))),
-    @ApiResponse(
-        responseCode = "404",
-        description = DESC_BILLER_OR_SERVICE_NOT_FOUND,
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class))),
-    @ApiResponse(
-        responseCode = "422",
-        description = "Payment rejected by biller",
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class))),
-    @ApiResponse(
-        responseCode = "502",
-        description = DESC_BILLER_UNAVAILABLE,
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class))),
-    @ApiResponse(
-        responseCode = "504",
-        description = DESC_BILLER_TIMEOUT,
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class)))
-  })
+  @ApiResponse(responseCode = "200", description = "Payment dispatched to biller")
+  @ApiResponse(
+      responseCode = "400",
+      description = "Invalid payment request, amount out of range, or field validation failure",
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
+      responseCode = "404",
+      description = DESC_BILLER_OR_SERVICE_NOT_FOUND,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
+      responseCode = "422",
+      description = "Payment rejected by biller",
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
+      responseCode = "502",
+      description = DESC_BILLER_UNAVAILABLE,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
+      responseCode = "504",
+      description = DESC_BILLER_TIMEOUT,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   BillerPaymentResult pay(@Valid @RequestBody BillerPaymentRequest request) {
     return integration.pay(request);
   }
@@ -159,30 +154,28 @@ class BillerApiController {
   @Operation(
       summary = "Query biller payment status",
       description = "Queries the upstream biller adapter for the latest status of a payment.")
-  @ApiResponses({
-    @ApiResponse(responseCode = "200", description = "Payment status retrieved"),
-    @ApiResponse(
-        responseCode = "404",
-        description = "Biller or payment reference not found",
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class))),
-    @ApiResponse(
-        responseCode = "502",
-        description = DESC_BILLER_UNAVAILABLE,
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class))),
-    @ApiResponse(
-        responseCode = "504",
-        description = DESC_BILLER_TIMEOUT,
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class)))
-  })
+  @ApiResponse(responseCode = "200", description = "Payment status retrieved")
+  @ApiResponse(
+      responseCode = "404",
+      description = "Biller or payment reference not found",
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
+      responseCode = "502",
+      description = DESC_BILLER_UNAVAILABLE,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
+      responseCode = "504",
+      description = DESC_BILLER_TIMEOUT,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   BillerPaymentResult status(
       @Parameter(description = "LedgerLock payment reference", example = "LL-20261217-0001")
           @PathVariable
@@ -198,16 +191,14 @@ class BillerApiController {
       summary = "Receive TopUpNet callback",
       description =
           "Idempotently processes an asynchronous completion or failure webhook sent by TopUpNet.")
-  @ApiResponses({
-    @ApiResponse(responseCode = "200", description = "Callback processed or deduplicated"),
-    @ApiResponse(
-        responseCode = "400",
-        description = "Invalid callback payload",
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class)))
-  })
+  @ApiResponse(responseCode = "200", description = "Callback processed or deduplicated")
+  @ApiResponse(
+      responseCode = "400",
+      description = "Invalid callback payload",
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   Map<String, String> topUpCallback(@Valid @RequestBody TopUpNetCallback callback) {
     return Map.of("outcome", callbacks.handle(callback).name());
   }

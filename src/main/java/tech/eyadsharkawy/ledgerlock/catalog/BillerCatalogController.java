@@ -5,7 +5,6 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -56,16 +55,14 @@ class BillerCatalogController {
   @Operation(
       summary = "Get active biller",
       description = "Returns details and active services for a single active biller by code.")
-  @ApiResponses({
-    @ApiResponse(responseCode = "200", description = "Active biller retrieved"),
-    @ApiResponse(
-        responseCode = "404",
-        description = "Active biller not found",
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class)))
-  })
+  @ApiResponse(responseCode = "200", description = "Active biller retrieved")
+  @ApiResponse(
+      responseCode = "404",
+      description = "Active biller not found",
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   BillerDto get(
       @Parameter(description = DESC_BILLER_CODE, example = EXAMPLE_BILLER_CODE) @PathVariable
           String code) {
@@ -76,16 +73,14 @@ class BillerCatalogController {
   @Operation(
       summary = "List active biller services",
       description = "Returns active services and required input fields for an active biller.")
-  @ApiResponses({
-    @ApiResponse(responseCode = "200", description = "Active services retrieved"),
-    @ApiResponse(
-        responseCode = "404",
-        description = "Active biller not found",
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class)))
-  })
+  @ApiResponse(responseCode = "200", description = "Active services retrieved")
+  @ApiResponse(
+      responseCode = "404",
+      description = "Active biller not found",
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   List<ServiceDto> services(
       @Parameter(description = DESC_BILLER_CODE, example = EXAMPLE_BILLER_CODE) @PathVariable
           String code) {
@@ -106,16 +101,14 @@ class BillerCatalogController {
       summary = "Get biller (admin)",
       description =
           "Returns full catalog details for any biller by code, regardless of active status.")
-  @ApiResponses({
-    @ApiResponse(responseCode = "200", description = "Biller retrieved"),
-    @ApiResponse(
-        responseCode = "404",
-        description = DESC_BILLER_NOT_FOUND,
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class)))
-  })
+  @ApiResponse(responseCode = "200", description = "Biller retrieved")
+  @ApiResponse(
+      responseCode = "404",
+      description = DESC_BILLER_NOT_FOUND,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   BillerDto adminGet(
       @Parameter(description = DESC_BILLER_CODE, example = EXAMPLE_BILLER_CODE) @PathVariable
           String code) {
@@ -127,16 +120,14 @@ class BillerCatalogController {
   @Operation(
       summary = "Create biller",
       description = "Registers a new biller definition with its communication protocol.")
-  @ApiResponses({
-    @ApiResponse(responseCode = "201", description = "Biller created"),
-    @ApiResponse(
-        responseCode = "400",
-        description = DESC_VALIDATION_ERROR,
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class)))
-  })
+  @ApiResponse(responseCode = "201", description = "Biller created")
+  @ApiResponse(
+      responseCode = "400",
+      description = DESC_VALIDATION_ERROR,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   BillerDto create(@Valid @RequestBody BillerUpsert request) {
     return service.create(request);
   }
@@ -145,23 +136,21 @@ class BillerCatalogController {
   @Operation(
       summary = "Update biller",
       description = "Updates the name and protocol of an existing biller.")
-  @ApiResponses({
-    @ApiResponse(responseCode = "200", description = "Biller updated"),
-    @ApiResponse(
-        responseCode = "400",
-        description = DESC_VALIDATION_ERROR,
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class))),
-    @ApiResponse(
-        responseCode = "404",
-        description = DESC_BILLER_NOT_FOUND,
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class)))
-  })
+  @ApiResponse(responseCode = "200", description = "Biller updated")
+  @ApiResponse(
+      responseCode = "400",
+      description = DESC_VALIDATION_ERROR,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
+      responseCode = "404",
+      description = DESC_BILLER_NOT_FOUND,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   BillerDto update(
       @Parameter(description = DESC_BILLER_CODE, example = EXAMPLE_BILLER_CODE) @PathVariable
           String code,
@@ -173,16 +162,14 @@ class BillerCatalogController {
   @Operation(
       summary = "Enable biller",
       description = "Marks a biller as active so it appears in public catalog queries.")
-  @ApiResponses({
-    @ApiResponse(responseCode = "200", description = "Biller enabled"),
-    @ApiResponse(
-        responseCode = "404",
-        description = DESC_BILLER_NOT_FOUND,
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class)))
-  })
+  @ApiResponse(responseCode = "200", description = "Biller enabled")
+  @ApiResponse(
+      responseCode = "404",
+      description = DESC_BILLER_NOT_FOUND,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   BillerDto enable(
       @Parameter(description = DESC_BILLER_CODE, example = EXAMPLE_BILLER_CODE) @PathVariable
           String code) {
@@ -193,16 +180,14 @@ class BillerCatalogController {
   @Operation(
       summary = "Disable biller",
       description = "Marks a biller as inactive and hides it from public catalog queries.")
-  @ApiResponses({
-    @ApiResponse(responseCode = "200", description = "Biller disabled"),
-    @ApiResponse(
-        responseCode = "404",
-        description = DESC_BILLER_NOT_FOUND,
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class)))
-  })
+  @ApiResponse(responseCode = "200", description = "Biller disabled")
+  @ApiResponse(
+      responseCode = "404",
+      description = DESC_BILLER_NOT_FOUND,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   BillerDto disable(
       @Parameter(description = DESC_BILLER_CODE, example = EXAMPLE_BILLER_CODE) @PathVariable
           String code) {
@@ -214,23 +199,21 @@ class BillerCatalogController {
   @Operation(
       summary = "Add biller service",
       description = "Adds a new service and its input field schema to an existing biller.")
-  @ApiResponses({
-    @ApiResponse(responseCode = "201", description = "Service created"),
-    @ApiResponse(
-        responseCode = "400",
-        description = DESC_VALIDATION_ERROR,
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class))),
-    @ApiResponse(
-        responseCode = "404",
-        description = DESC_BILLER_NOT_FOUND,
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class)))
-  })
+  @ApiResponse(responseCode = "201", description = "Service created")
+  @ApiResponse(
+      responseCode = "400",
+      description = DESC_VALIDATION_ERROR,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
+      responseCode = "404",
+      description = DESC_BILLER_NOT_FOUND,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   ServiceDto addService(
       @Parameter(description = DESC_BILLER_CODE, example = EXAMPLE_BILLER_CODE) @PathVariable
           String code,
@@ -242,23 +225,21 @@ class BillerCatalogController {
   @Operation(
       summary = "Update biller service",
       description = "Updates amount bounds, active flag, and input fields of a biller service.")
-  @ApiResponses({
-    @ApiResponse(responseCode = "200", description = "Service updated"),
-    @ApiResponse(
-        responseCode = "400",
-        description = DESC_VALIDATION_ERROR,
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class))),
-    @ApiResponse(
-        responseCode = "404",
-        description = "Biller or service not found",
-        content =
-            @Content(
-                mediaType = MEDIA_PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class)))
-  })
+  @ApiResponse(responseCode = "200", description = "Service updated")
+  @ApiResponse(
+      responseCode = "400",
+      description = DESC_VALIDATION_ERROR,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
+      responseCode = "404",
+      description = "Biller or service not found",
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   ServiceDto updateService(
       @Parameter(description = DESC_BILLER_CODE, example = EXAMPLE_BILLER_CODE) @PathVariable
           String code,
