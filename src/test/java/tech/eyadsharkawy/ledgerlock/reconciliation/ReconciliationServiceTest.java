@@ -26,6 +26,7 @@ import tech.eyadsharkawy.ledgerlock.catalog.CatalogDtos.BillerDto;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.ReconciliationPaymentRecord;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentQueryService;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
+import tech.eyadsharkawy.ledgerlock.reconciliation.ReconciliationDtos.ReconciliationDiscrepancy;
 import tech.eyadsharkawy.ledgerlock.reconciliation.ReconciliationDtos.ReconciliationReportView;
 import tech.eyadsharkawy.ledgerlock.security.SecurityActorProvider;
 
@@ -106,7 +107,7 @@ class ReconciliationServiceTest {
             DiscrepancyType.AMOUNT_MISMATCH,
             DiscrepancyType.MISSING_IN_LEDGERLOCK,
             DiscrepancyType.MISSING_IN_BILLER_FILE),
-        report.discrepancies().stream().map(d -> d.type()).toList());
+        report.discrepancies().stream().map(ReconciliationDiscrepancy::type).toList());
 
     verify(auditService)
         .log(

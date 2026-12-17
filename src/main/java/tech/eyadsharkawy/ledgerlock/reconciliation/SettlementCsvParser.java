@@ -42,9 +42,6 @@ final class SettlementCsvParser {
         }
       }
     }
-    if (!headerSeen) {
-      throw new IllegalArgumentException("Settlement CSV header is missing");
-    }
     return List.copyOf(rows);
   }
 
