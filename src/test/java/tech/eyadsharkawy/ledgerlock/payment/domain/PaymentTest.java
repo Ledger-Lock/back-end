@@ -50,6 +50,23 @@ class PaymentTest {
   }
 
   @Test
+  void rejectsPaymentAmountsOutsideDatabasePrecision() {
+    BigDecimal maximum = new BigDecimal("99999999999999999.99");
+    BigDecimal outsidePrecision = new BigDecimal("100000000000000000.00");
+    BigDecimal oneCent = new BigDecimal("0.01");
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new PaymentAmounts(outsidePrecision, BigDecimal.ZERO, BigDecimal.ZERO));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new PaymentAmounts(maximum, oneCent, BigDecimal.ZERO));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new PaymentAmounts(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO));
+  }
+
+  @Test
   void rejectsTransitionThatSkipsFundsHeld() {
     Payment payment = newPayment();
 
@@ -172,6 +189,7 @@ class PaymentTest {
     String longReference = "R".repeat(65);
     String longKey = "K".repeat(129);
     BigDecimal negativeAmount = new BigDecimal("-0.01");
+    BigDecimal subCentBillAmount = new BigDecimal("0.001");
 
     assertThrows(
         IllegalArgumentException.class,
@@ -187,6 +205,9 @@ class PaymentTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> new PaymentAmounts(negativeAmount, BigDecimal.ONE, BigDecimal.ZERO));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new PaymentAmounts(subCentBillAmount, BigDecimal.ZERO, BigDecimal.ZERO));
 
     Payment payment = newPayment();
     String longReason = "a".repeat(501);

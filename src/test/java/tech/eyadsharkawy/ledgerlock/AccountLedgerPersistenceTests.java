@@ -49,6 +49,8 @@ class AccountLedgerPersistenceTests {
     assertEquals(VerificationLevel.BASIC, profile.verificationLevel());
     assertEquals(new BigDecimal("60.00"), wallet.availableBalance());
     assertEquals(new BigDecimal("0.00"), wallet.heldBalance());
+    assertEquals(wallet.availableBalance(), availableBalanceFromLedger(wallet.id()));
+    assertEquals(wallet.heldBalance(), heldBalanceFromLedger(wallet.id()));
     assertEquals(3L, count("ledger_entries", "wallet_id", wallet.id()));
     assertEquals(4L, auditCount(userId));
     assertEquals(
@@ -89,6 +91,39 @@ class AccountLedgerPersistenceTests {
   }
 
   @Test
+  void rejectsLedgerEntryTypesThatDoNotMatchTheAccountKind() {
+    UUID invalidSystemEntryId = UUID.randomUUID();
+    String invalidSystemReference = "LEDGER-TYPE-" + UUID.randomUUID();
+    assertThrows(
+        DataAccessException.class,
+        () ->
+            jdbcTemplate.update(
+                "insert into ledger_entries (id, wallet_id, account_code, entry_type, amount, "
+                    + "payment_reference, reason, available_after, held_after, created_at) "
+                    + "values (?, null, ?, 'TOP_UP', 1.00, ?, 'Invalid account posting', null, null, now())",
+                invalidSystemEntryId,
+                "PLATFORM_FEE_REVENUE",
+                invalidSystemReference));
+
+    UUID userId = UUID.randomUUID();
+    authenticate(userId, "ROLE_CUSTOMER");
+    accountsService.registerAccount(userId, AccountRole.CUSTOMER, VerificationLevel.BASIC);
+    UUID walletId = accountsService.getWallet(userId).id();
+    UUID invalidWalletEntryId = UUID.randomUUID();
+    String invalidWalletReference = "LEDGER-WALLET-TYPE-" + UUID.randomUUID();
+    assertThrows(
+        DataAccessException.class,
+        () ->
+            jdbcTemplate.update(
+                "insert into ledger_entries (id, wallet_id, account_code, entry_type, amount, "
+                    + "payment_reference, reason, available_after, held_after, created_at) "
+                    + "values (?, ?, null, 'FEE_REVENUE', 1.00, ?, 'Invalid wallet posting', 0.00, 0.00, now())",
+                invalidWalletEntryId,
+                walletId,
+                invalidWalletReference));
+  }
+
+  @Test
   void rejectsOverspendingAndPersistsNoPartialMovement() {
     UUID userId = UUID.randomUUID();
     authenticate(userId, "ROLE_CUSTOMER");
@@ -124,5 +159,26 @@ class AccountLedgerPersistenceTests {
         jdbcTemplate.queryForObject(
             "select count(*) from audit_logs where actor_id = ?", Long.class, actorId);
     return result == null ? 0L : result;
+  }
+
+  private BigDecimal availableBalanceFromLedger(UUID walletId) {
+    return jdbcTemplate.queryForObject(
+        "select coalesce(sum(case entry_type "
+            + "when 'TOP_UP' then amount when 'REFUND' then amount "
+            + "when 'AGENT_COMMISSION' then amount when 'HOLD' then -amount "
+            + "when 'RELEASE' then amount when 'COMMISSION_REVERSAL' then -amount "
+            + "else 0 end), 0.00) from ledger_entries where wallet_id = ?",
+        BigDecimal.class,
+        walletId);
+  }
+
+  private BigDecimal heldBalanceFromLedger(UUID walletId) {
+    return jdbcTemplate.queryForObject(
+        "select coalesce(sum(case entry_type "
+            + "when 'HOLD' then amount when 'RELEASE' then -amount "
+            + "when 'CAPTURE' then -amount else 0 end), 0.00) "
+            + "from ledger_entries where wallet_id = ?",
+        BigDecimal.class,
+        walletId);
   }
 }

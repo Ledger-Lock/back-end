@@ -93,4 +93,101 @@ class WalletTest {
                 zero,
                 NOW));
   }
+
+  @Test
+  void invalidMovementMetadataDoesNotChangeWalletBalancesOrHistory() {
+    Wallet wallet = new Wallet(UUID.randomUUID());
+    wallet.credit(LedgerEntryType.TOP_UP, new BigDecimal("10.00"), "TOPUP-VALID", "Deposit", NOW);
+    WalletSnapshotState before = state(wallet);
+    BigDecimal two = new BigDecimal("2.00");
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> wallet.credit(LedgerEntryType.REFUND, BigDecimal.ONE, " ", "Refund", NOW));
+    assertThrows(IllegalArgumentException.class, () -> wallet.hold(two, "PAY-INVALID", " ", NOW));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> wallet.reverseCommission(BigDecimal.ONE, " ", "Refund", NOW));
+
+    assertEquals(before, state(wallet));
+
+    wallet.hold(two, "PAY-VALID-HOLD", "Reserve", NOW);
+    WalletSnapshotState afterHold = state(wallet);
+    assertThrows(IllegalArgumentException.class, () -> wallet.release(two, " ", "Release", NOW));
+    assertThrows(
+        IllegalArgumentException.class, () -> wallet.capture(two, "PAY-INVALID", " ", NOW));
+
+    assertEquals(afterHold, state(wallet));
+  }
+
+  @Test
+  void enforcesNumericNineteenTwoForAmountsAndResultingBalances() {
+    Wallet wallet = new Wallet(UUID.randomUUID());
+    BigDecimal maximum = new BigDecimal("99999999999999999.99");
+    BigDecimal overflow = new BigDecimal("100000000000000000.00");
+    BigDecimal oneCent = new BigDecimal("0.01");
+    UUID restoreWalletId = UUID.randomUUID();
+    wallet.credit(LedgerEntryType.TOP_UP, maximum, "TOPUP-MAX", "Maximum balance", NOW);
+    WalletSnapshotState atMaximum = state(wallet);
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> wallet.credit(LedgerEntryType.TOP_UP, oneCent, "TOPUP-OVER", "Overflow", NOW));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> Wallet.restore(restoreWalletId, overflow, BigDecimal.ZERO));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            LedgerEntry.systemAccount(
+                "PLATFORM_FEE_REVENUE",
+                LedgerEntryType.FEE_REVENUE,
+                overflow,
+                "PAY-OVER",
+                "Overflow posting",
+                NOW));
+
+    assertEquals(atMaximum, state(wallet));
+  }
+
+  @Test
+  void rejectsLedgerMovementTypesThatDoNotMatchTheirAccountKind() {
+    UUID entryId = UUID.randomUUID();
+    UUID walletId = UUID.randomUUID();
+    BigDecimal amount = new BigDecimal("1.00");
+    BigDecimal balance = BigDecimal.ZERO.setScale(2);
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new LedgerEntry(
+                entryId,
+                walletId,
+                null,
+                LedgerEntryType.FEE_REVENUE,
+                amount,
+                "PAY-INVALID-TYPE",
+                "Fee revenue cannot post to a wallet",
+                balance,
+                balance,
+                NOW));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            LedgerEntry.systemAccount(
+                "PLATFORM_FEE_REVENUE",
+                LedgerEntryType.TOP_UP,
+                amount,
+                "PAY-INVALID-TYPE",
+                "Top-ups require a wallet account",
+                NOW));
+  }
+
+  private static WalletSnapshotState state(Wallet wallet) {
+    return new WalletSnapshotState(
+        wallet.availableBalance(), wallet.heldBalance(), wallet.entries().size());
+  }
+
+  private record WalletSnapshotState(
+      BigDecimal availableBalance, BigDecimal heldBalance, int movementCount) {}
 }
