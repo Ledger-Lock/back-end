@@ -62,7 +62,11 @@ class OpenApiConfig implements WebMvcConfigurer {
                 new Tag()
                     .name("Notifications")
                     .description(
-                        "Inspect SMS and push notification delivery attempts and retry outcomes.")))
+                        "Inspect SMS and push notification delivery attempts and retry outcomes."),
+                new Tag()
+                    .name("Reconciliation")
+                    .description(
+                        "Upload nightly biller settlement CSVs and inspect discrepancy reports.")))
         .components(
             new Components()
                 .addSecuritySchemes(
