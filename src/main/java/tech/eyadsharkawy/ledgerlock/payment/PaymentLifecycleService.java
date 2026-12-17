@@ -185,6 +185,31 @@ public class PaymentLifecycleService {
     return entity.toDomain(clock);
   }
 
+  /** Returns a payment by unique reference when present. */
+  @Transactional(readOnly = true)
+  public Optional<Payment> findByPaymentReference(String paymentReference) {
+    if (paymentReference == null || paymentReference.isBlank()) {
+      return Optional.empty();
+    }
+    return paymentRepository.findByPaymentReference(paymentReference).map(e -> e.toDomain(clock));
+  }
+
+  /** Persists the external biller transaction reference on an existing payment. */
+  @Transactional
+  public Payment recordBillerTransactionId(UUID paymentId, String billerTransactionId) {
+    if (billerTransactionId == null || billerTransactionId.isBlank()) {
+      return getPaymentForUpdate(paymentId);
+    }
+    PaymentEntity entity =
+        paymentRepository
+            .findByIdForUpdate(paymentId)
+            .orElseThrow(() -> new NoSuchElementException(PAYMENT_NOT_FOUND_PREFIX + paymentId));
+    Payment payment = entity.toDomain(clock);
+    payment.assignBillerTransactionId(billerTransactionId);
+    entity.updateFrom(payment, clock);
+    return paymentRepository.save(entity).toDomain(clock);
+  }
+
   private Duration resolveUnknownRetryDelay(Payment payment) {
     int maxRetries = properties.unknownMaxRetries();
     if (payment.status() == PaymentStatus.SENT_TO_BILLER) {

@@ -36,6 +36,11 @@ ledgerlock:
       - 1m
       - 5m
       - 15m
+    retry-scheduler:
+      enabled: ${PAYMENT_RETRY_SCHEDULER_ENABLED:true}
+      poll-interval: 30s
+  security:
+    dev-header-auth-enabled: ${DEV_HEADER_AUTH:false}
   mock:
     enabled: ${MOCK_BILLERS:false}
     topup-callback-delay-ms: 300

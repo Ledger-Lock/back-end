@@ -63,6 +63,9 @@ class PaymentEntity {
   @Column(nullable = false, length = 32)
   private PaymentStatus status;
 
+  @Column(name = "biller_transaction_id", length = 128)
+  private String billerTransactionId;
+
   @Column(name = "retry_count", nullable = false)
   private int retryCount;
 
@@ -95,6 +98,7 @@ class PaymentEntity {
     entity.totalAmount = payment.totalAmount();
     entity.agentCommission = payment.agentCommission();
     entity.status = payment.status();
+    entity.billerTransactionId = payment.billerTransactionId();
     entity.retryCount = payment.retryCount();
     entity.nextRetryAt = payment.nextRetryAt();
     Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
@@ -104,8 +108,40 @@ class PaymentEntity {
     return entity;
   }
 
+  UUID id() {
+    return id;
+  }
+
   String paymentReference() {
     return paymentReference;
+  }
+
+  UUID payerUserId() {
+    return payerUserId;
+  }
+
+  UUID initiatedByUserId() {
+    return initiatedByUserId;
+  }
+
+  UUID serviceId() {
+    return serviceId;
+  }
+
+  String customerIdentifier() {
+    return customerIdentifier;
+  }
+
+  String billerTransactionId() {
+    return billerTransactionId;
+  }
+
+  Instant createdAt() {
+    return createdAt;
+  }
+
+  Instant updatedAt() {
+    return updatedAt;
   }
 
   void assignExecutionMetadata(
@@ -132,6 +168,9 @@ class PaymentEntity {
             new PaymentRetryState(retryCount, nextRetryAt),
             transitions,
             clock);
+    if (billerTransactionId != null && !billerTransactionId.isBlank()) {
+      payment.assignBillerTransactionId(billerTransactionId);
+    }
     if (payment.status() != status) {
       throw new IllegalStateException(
           "Persisted payment status does not match its transition history");
@@ -153,6 +192,9 @@ class PaymentEntity {
       throw new IllegalArgumentException("Payment identity cannot be changed");
     }
     status = payment.status();
+    if (payment.billerTransactionId() != null) {
+      billerTransactionId = payment.billerTransactionId();
+    }
     retryCount = payment.retryCount();
     nextRetryAt = payment.nextRetryAt();
     updatedAt = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
