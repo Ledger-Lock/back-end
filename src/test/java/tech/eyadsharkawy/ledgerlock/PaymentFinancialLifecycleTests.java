@@ -10,10 +10,12 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -174,7 +176,8 @@ class PaymentFinancialLifecycleTests {
   }
 
   @Test
-  void serializesConcurrentIdenticalPaymentStartsIntoOneHold() throws Exception {
+  void serializesConcurrentIdenticalPaymentStartsIntoOneHold()
+      throws InterruptedException, ExecutionException, TimeoutException {
     UUID customerId = createAccount(AccountRole.CUSTOMER);
     authenticate(customerId, AccountRole.CUSTOMER);
     accountsService.creditTopUp(
@@ -373,7 +376,8 @@ class PaymentFinancialLifecycleTests {
   }
 
   @Test
-  void serializesConcurrentPaymentsAgainstTheDailyPrincipalLimit() throws Exception {
+  void serializesConcurrentPaymentsAgainstTheDailyPrincipalLimit()
+      throws InterruptedException, ExecutionException, TimeoutException {
     UUID customerId = createAccount(AccountRole.CUSTOMER);
     authenticate(customerId, AccountRole.CUSTOMER);
     accountsService.creditTopUp(
@@ -453,7 +457,8 @@ class PaymentFinancialLifecycleTests {
   }
 
   @Test
-  void serializesConcurrentCompletionCallbacksAndPaysCommissionOnce() throws Exception {
+  void serializesConcurrentCompletionCallbacksAndPaysCommissionOnce()
+      throws InterruptedException, ExecutionException, TimeoutException {
     UUID customerId = createAccount(AccountRole.CUSTOMER);
     UUID agentId = createAccount(AccountRole.AGENT);
     authenticate(customerId, AccountRole.CUSTOMER);
@@ -668,7 +673,8 @@ class PaymentFinancialLifecycleTests {
   }
 
   private PaymentExecutionResult completeConcurrently(
-      UUID paymentId, UUID agentId, CountDownLatch ready, CountDownLatch start) throws Exception {
+      UUID paymentId, UUID agentId, CountDownLatch ready, CountDownLatch start)
+      throws InterruptedException {
     authenticate(agentId, AccountRole.AGENT);
     try {
       ready.countDown();
@@ -683,7 +689,7 @@ class PaymentFinancialLifecycleTests {
 
   private PaymentExecutionResult startConcurrently(
       PaymentRequest request, UUID customerId, CountDownLatch ready, CountDownLatch start)
-      throws Exception {
+      throws InterruptedException {
     authenticate(customerId, AccountRole.CUSTOMER);
     try {
       ready.countDown();
