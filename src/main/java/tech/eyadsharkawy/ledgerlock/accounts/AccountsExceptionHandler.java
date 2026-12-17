@@ -11,20 +11,22 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice(assignableTypes = AuthController.class)
 class AccountsExceptionHandler {
 
+  private static final String ERROR_KEY = "error";
+
   @ExceptionHandler(MethodArgumentNotValidException.class)
-  ResponseEntity<Map<String, String>> handleValidation(MethodArgumentNotValidException ex) {
-    return ResponseEntity.badRequest().body(Map.of("error", "Invalid registration request"));
+  ResponseEntity<Map<String, String>> handleValidation() {
+    return ResponseEntity.badRequest().body(Map.of(ERROR_KEY, "Invalid registration request"));
   }
 
   @ExceptionHandler(DuplicateAccountException.class)
   ResponseEntity<Map<String, String>> handleDuplicateAccount(DuplicateAccountException ex) {
-    return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", ex.getMessage()));
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(ERROR_KEY, ex.getMessage()));
   }
 
   @ExceptionHandler(IllegalArgumentException.class)
   ResponseEntity<Map<String, String>> handleIllegalArgument(IllegalArgumentException ex) {
     String message = ex.getMessage() == null ? "Invalid request" : ex.getMessage();
-    return ResponseEntity.badRequest().body(Map.of("error", message));
+    return ResponseEntity.badRequest().body(Map.of(ERROR_KEY, message));
   }
 
   @ExceptionHandler(DataIntegrityViolationException.class)
@@ -33,7 +35,7 @@ class AccountsExceptionHandler {
     if (message != null
         && (message.contains("uq_users_email") || message.contains("uq_users_phone_number"))) {
       return ResponseEntity.status(HttpStatus.CONFLICT)
-          .body(Map.of("error", "Email or phone number already registered"));
+          .body(Map.of(ERROR_KEY, "Email or phone number already registered"));
     }
     throw ex;
   }

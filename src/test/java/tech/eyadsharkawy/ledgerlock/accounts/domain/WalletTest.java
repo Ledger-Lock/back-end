@@ -2,6 +2,7 @@ package tech.eyadsharkawy.ledgerlock.accounts.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -165,7 +166,7 @@ class WalletTest {
     BigDecimal recoveredZero =
         emptyWallet.reverseCommission(new BigDecimal("5.00"), "PAY-0", "No funds", NOW);
     assertEquals(new BigDecimal("0.00"), recoveredZero);
-    assertEquals(0, emptyWallet.entries().size());
+    assertTrue(emptyWallet.entries().isEmpty());
 
     Wallet walletWithHold = new Wallet(UUID.randomUUID());
     walletWithHold.credit(

@@ -33,7 +33,9 @@ class AccountsServiceImpl implements AccountsService {
   private static final String ENTITY_TYPE_PAYMENT = "PAYMENT";
   private static final String ENTITY_TYPE_USER = "USER";
   private static final String ENTITY_TYPE_WALLET = "WALLET";
-  private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+  private static final Pattern EMAIL_PATTERN =
+      Pattern.compile("^[^@\\s]+@[^@\\s.]+(?:\\.[^@\\s.]+)+$");
+  private static final String PAYMENT_REFERENCE_SUFFIX = " for payment reference: ";
   private static final int MONEY_PRECISION = 19;
 
   private final UserAccountRepository accountRepository;
@@ -454,7 +456,7 @@ class AccountsServiceImpl implements AccountsService {
   private void requireSupportOrAdmin() {
     try {
       actorProvider.requireRole("SUPPORT");
-    } catch (AccessDeniedException ignored) {
+    } catch (AccessDeniedException _) {
       actorProvider.requireRole("ADMIN");
     }
   }
@@ -527,10 +529,10 @@ class AccountsServiceImpl implements AccountsService {
             .orElseThrow(
                 () ->
                     new IllegalStateException(
-                        "Hold not found for payment reference: " + reference));
+                        "Hold not found" + PAYMENT_REFERENCE_SUFFIX + reference));
     if (hold.amount().compareTo(amount) != 0) {
       throw new IllegalArgumentException(
-          "Settlement amount does not match original hold for payment reference: " + reference);
+          "Settlement amount does not match original hold" + PAYMENT_REFERENCE_SUFFIX + reference);
     }
     requireNoExistingMovement(
         walletId, reference, LedgerEntryType.RELEASE, "Hold already released");
@@ -542,7 +544,7 @@ class AccountsServiceImpl implements AccountsService {
       UUID walletId, String reference, LedgerEntryType type, String message) {
     if (ledgerEntryRepository.existsByWalletIdAndPaymentReferenceAndType(
         walletId, reference, type)) {
-      throw new IllegalStateException(message + " for payment reference: " + reference);
+      throw new IllegalStateException(message + PAYMENT_REFERENCE_SUFFIX + reference);
     }
   }
 }
