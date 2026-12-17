@@ -1,5 +1,6 @@
 package tech.eyadsharkawy.ledgerlock.integration.mock;
 
+import io.swagger.v3.oas.annotations.Hidden;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -21,6 +22,7 @@ import tech.eyadsharkawy.ledgerlock.integration.mock.MockBillerControl.Behavior;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+@Hidden
 @RestController
 @RequestMapping("/mock/electroco")
 @ConditionalOnProperty(prefix = "ledgerlock.mock", name = "enabled", havingValue = "true")

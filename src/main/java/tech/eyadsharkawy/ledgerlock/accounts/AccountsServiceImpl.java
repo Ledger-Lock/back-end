@@ -33,6 +33,8 @@ class AccountsServiceImpl implements AccountsService {
   private static final String ENTITY_TYPE_USER = "USER";
   private static final String ENTITY_TYPE_WALLET = "WALLET";
   private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+  private static final int MONEY_PRECISION = 19;
+
 
   private final UserAccountRepository accountRepository;
   private final WalletRepository walletRepository;
@@ -383,6 +385,9 @@ class AccountsServiceImpl implements AccountsService {
     BigDecimal value = amount.setScale(2, RoundingMode.HALF_UP);
     if (value.signum() <= 0) {
       throw new IllegalArgumentException("amount must be positive");
+    }
+    if (value.precision() > MONEY_PRECISION) {
+      throw new IllegalArgumentException("amount must fit NUMERIC(19,2)");
     }
     return value;
   }

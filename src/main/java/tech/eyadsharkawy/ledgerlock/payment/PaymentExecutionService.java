@@ -2,7 +2,6 @@ package tech.eyadsharkawy.ledgerlock.payment;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
@@ -18,6 +17,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tech.eyadsharkawy.ledgerlock.accounts.AccountProfile;
 import tech.eyadsharkawy.ledgerlock.accounts.AccountRole;
 import tech.eyadsharkawy.ledgerlock.accounts.AccountsService;
+import tech.eyadsharkawy.ledgerlock.audit.AuditService;
 import tech.eyadsharkawy.ledgerlock.catalog.BillerCatalogService;
 import tech.eyadsharkawy.ledgerlock.catalog.BillerValidationException;
 import tech.eyadsharkawy.ledgerlock.catalog.CatalogDtos.ServiceRules;
@@ -32,6 +32,7 @@ import tech.eyadsharkawy.ledgerlock.fraud.ServiceAmountBounds;
 import tech.eyadsharkawy.ledgerlock.payment.domain.IdempotencyKeyConflictException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.InvalidPaymentTransitionException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.Payment;
+import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStateTransition;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
 import tech.eyadsharkawy.ledgerlock.security.SecurityActorProvider;
 
@@ -46,6 +47,10 @@ public class PaymentExecutionService {
   private static final String ROLE_AGENT = "AGENT";
   private static final String ROLE_SUPPORT = "SUPPORT";
   private static final String ROLE_ADMIN = "ADMIN";
+  private static final String ENTITY_TYPE_PAYMENT = "PAYMENT";
+  private static final String AUDIT_REFUND_REQUESTED = "PAYMENT_REFUND_REQUESTED";
+  private static final String AUDIT_REFUND_REJECTED = "PAYMENT_REFUND_REJECTED";
+  private static final String AUDIT_REFUND_APPROVED = "PAYMENT_REFUND_APPROVED";
 
   private final AccountsService accountsService;
   private final PaymentLifecycleService paymentLifecycleService;
@@ -56,6 +61,7 @@ public class PaymentExecutionService {
   private final FraudCheckChain fraudCheckChain;
   private final FraudProperties fraudProperties;
   private final SecurityActorProvider actorProvider;
+  private final AuditService auditService;
   private final ApplicationEventPublisher eventPublisher;
   private final Clock clock;
 
@@ -69,6 +75,7 @@ public class PaymentExecutionService {
       FraudCheckChain fraudCheckChain,
       FraudProperties fraudProperties,
       SecurityActorProvider actorProvider,
+      AuditService auditService,
       ApplicationEventPublisher eventPublisher,
       Clock clock) {
     this.accountsService = accountsService;
@@ -80,6 +87,7 @@ public class PaymentExecutionService {
     this.fraudCheckChain = fraudCheckChain;
     this.fraudProperties = fraudProperties;
     this.actorProvider = actorProvider;
+    this.auditService = auditService;
     this.eventPublisher = eventPublisher;
     this.clock = clock;
   }
@@ -149,9 +157,68 @@ public class PaymentExecutionService {
         () -> failInTransaction(payment, intent, reason));
   }
 
+  /** Records a payer's refund request for a settled payment without moving funds. */
+  @Transactional
+  public Payment requestRefund(UUID paymentId, String reason) {
+    actorProvider.requireRole(ROLE_CUSTOMER);
+    UUID actorId = actorProvider.requireActorId();
+    Payment payment = paymentLifecycleService.getPaymentForUpdate(paymentId);
+    PaymentIntentEntity intent = requireIntent(paymentId);
+    if (!intent.payerUserId().equals(actorId)) {
+      throw new AccessDeniedException("Only the payment payer can request a refund");
+    }
+    return withMdc(
+        payment.paymentReference(),
+        intent.billerCode(),
+        () -> {
+          requireNonBlankReason(reason, "Refund request reason must not be blank");
+          if (payment.status() == PaymentStatus.REFUND_REQUESTED) {
+            PaymentStateTransition latest = payment.stateHistory().getLast();
+            if (latest.fromStatus() == PaymentStatus.COMPLETED && latest.reason().equals(reason)) {
+              return payment;
+            }
+            throw new InvalidPaymentTransitionException(
+                payment.status(), PaymentStatus.REFUND_REQUESTED, "A refund request is pending");
+          }
+          Payment requested =
+              paymentLifecycleService.transitionPayment(
+                  paymentId, PaymentStatus.REFUND_REQUESTED, reason);
+          auditService.log(
+              AUDIT_REFUND_REQUESTED, ENTITY_TYPE_PAYMENT, payment.paymentReference(), reason);
+          publishAfterCommit(
+              new PaymentRefundRequestedEvent(
+                  payment.paymentReference(), intent.payerUserId(), reason));
+          return requested;
+        });
+  }
+
+  /** Rejects a pending refund request and restores the payment to its completed state. */
+  @Transactional
+  public Payment rejectRefundRequest(UUID paymentId, String reason) {
+    actorProvider.requireRole(ROLE_SUPPORT);
+    Payment payment = paymentLifecycleService.getPaymentForUpdate(paymentId);
+    PaymentIntentEntity intent = requireIntent(paymentId);
+    return withMdc(
+        payment.paymentReference(),
+        intent.billerCode(),
+        () -> {
+          if (payment.status() != PaymentStatus.REFUND_REQUESTED) {
+            throw new InvalidPaymentTransitionException(payment.status(), PaymentStatus.COMPLETED);
+          }
+          requireNonBlankReason(reason, "Refund rejection reason must not be blank");
+          Payment rejected =
+              paymentLifecycleService.transitionPayment(paymentId, PaymentStatus.COMPLETED, reason);
+          auditService.log(
+              AUDIT_REFUND_REJECTED, ENTITY_TYPE_PAYMENT, payment.paymentReference(), reason);
+          publishAfterCommit(
+              new PaymentRefundRejectedEvent(
+                  payment.paymentReference(), intent.payerUserId(), reason));
+          return rejected;
+        });
+  }
+
   /**
-   * Applies a support-approved refund for a completed payment, including fee reversal and agent
-   * commission recovery.
+   * Approves a pending refund request, reverses its financial postings, and records the outcome.
    */
   @Transactional
   public PaymentExecutionResult refundCompleted(UUID paymentId, String reason) {
@@ -188,15 +255,16 @@ public class PaymentExecutionService {
             request.billerCode(), request.serviceCategory(), request.billAmount(), agentInitiated);
 
     Instant now = clock.instant();
-    Instant dayStart =
-        LocalDate.ofInstant(now, fraudProperties.accountingZone())
-            .atStartOfDay(fraudProperties.accountingZone())
-            .toInstant();
+    PaymentAccountingDay accountingDay =
+        PaymentAccountingDay.containing(now, fraudProperties.accountingZone());
     PaymentRiskContext context =
         new PaymentRiskContext(
             request.payerUserId(),
             fee.billAmount(),
-            riskDataRepository.dailyPrincipalTotal(request.payerUserId(), dayStart),
+            riskDataRepository.dailyPrincipalTotal(
+                request.payerUserId(),
+                accountingDay.startInclusive(),
+                accountingDay.endExclusive()),
             riskDataRepository.recentAttemptCount(
                 request.initiatedByUserId(), now.minus(fraudProperties.velocityWindow())),
             payer.verificationLevel(),
@@ -250,7 +318,8 @@ public class PaymentExecutionService {
 
   private PaymentExecutionResult completeInTransaction(
       Payment payment, PaymentIntentEntity intent, String reason) {
-    if (payment.status() == PaymentStatus.COMPLETED) {
+    if (payment.status() == PaymentStatus.COMPLETED
+        || payment.status() == PaymentStatus.REFUND_REQUESTED) {
       return result(payment, true, null);
     }
     Payment completed =
@@ -307,14 +376,15 @@ public class PaymentExecutionService {
   private PaymentExecutionResult refundInTransaction(
       Payment payment, PaymentIntentEntity intent, String reason) {
     if (payment.status() == PaymentStatus.REFUNDED) {
-      return result(payment, true, null);
-    }
-    if (payment.status() != PaymentStatus.COMPLETED) {
+      if (wasRefundedFromRequest(payment)) {
+        return result(payment, true, null);
+      }
       throw new InvalidPaymentTransitionException(payment.status(), PaymentStatus.REFUNDED);
     }
-    if (reason == null || reason.isBlank()) {
-      throw new IllegalArgumentException("Refund reason must not be blank");
+    if (payment.status() != PaymentStatus.REFUND_REQUESTED) {
+      throw new InvalidPaymentTransitionException(payment.status(), PaymentStatus.REFUNDED);
     }
+    requireNonBlankReason(reason, "Refund reason must not be blank");
     boolean hasAgentCommission =
         payment.agentCommission().signum() > 0
             && !intent.initiatedByUserId().equals(intent.payerUserId());
@@ -335,6 +405,8 @@ public class PaymentExecutionService {
     }
     Payment refunded =
         paymentLifecycleService.transitionPayment(payment.id(), PaymentStatus.REFUNDED, reason);
+    auditService.log(
+        AUDIT_REFUND_APPROVED, ENTITY_TYPE_PAYMENT, payment.paymentReference(), reason);
     publishAfterCommit(new PaymentRefundedEvent(payment.paymentReference(), intent.payerUserId()));
     return result(refunded, false, null);
   }
@@ -423,11 +495,23 @@ public class PaymentExecutionService {
       eventPublisher.publishEvent(event);
       return;
     }
+    String paymentReference = MDC.get(MDC_PAYMENT_REFERENCE);
+    String billerCode = MDC.get(MDC_BILLER_CODE);
     TransactionSynchronizationManager.registerSynchronization(
         new TransactionSynchronization() {
           @Override
           public void afterCommit() {
-            eventPublisher.publishEvent(event);
+            if (paymentReference == null || billerCode == null) {
+              eventPublisher.publishEvent(event);
+              return;
+            }
+            withMdc(
+                paymentReference,
+                billerCode,
+                () -> {
+                  eventPublisher.publishEvent(event);
+                  return null;
+                });
           }
         });
   }
@@ -443,6 +527,17 @@ public class PaymentExecutionService {
       restoreMdc(MDC_PAYMENT_REFERENCE, previousReference);
       restoreMdc(MDC_BILLER_CODE, previousBiller);
     }
+  }
+
+  private static void requireNonBlankReason(String reason, String message) {
+    if (reason == null || reason.isBlank()) {
+      throw new IllegalArgumentException(message);
+    }
+  }
+
+  private static boolean wasRefundedFromRequest(Payment payment) {
+    return !payment.stateHistory().isEmpty()
+        && payment.stateHistory().getLast().fromStatus() == PaymentStatus.REFUND_REQUESTED;
   }
 
   private static void restoreMdc(String key, String value) {

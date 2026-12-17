@@ -92,6 +92,7 @@ classDiagram
         COMPLETED
         FAILED
         UNKNOWN
+        REFUND_REQUESTED
         REFUNDED
         +canTransitionTo(PaymentStatus target) boolean
     }

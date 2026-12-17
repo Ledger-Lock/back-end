@@ -264,6 +264,33 @@ class PaymentLifecyclePersistenceTests {
   }
 
   @Test
+  void persistsRefundRequestRejectionResubmissionAndApprovalTransitions() {
+    Payment payment = createDefaultPayment();
+
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.FUNDS_HELD, "Funds reserved");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.SENT_TO_BILLER, "Request dispatched");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.COMPLETED, "Biller confirmed payment");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.REFUND_REQUESTED, "Customer requested refund");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.COMPLETED, "Support rejected refund");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.REFUND_REQUESTED, "Customer appealed refund");
+    paymentLifecycleService.transitionPayment(
+        payment.id(), PaymentStatus.REFUNDED, "Support approved refund");
+
+    Payment reloaded = paymentLifecycleService.getPayment(payment.id());
+    assertEquals(PaymentStatus.REFUNDED, reloaded.status());
+    assertEquals(PaymentStatus.REFUND_REQUESTED, reloaded.stateHistory().get(3).toStatus());
+    assertEquals(PaymentStatus.COMPLETED, reloaded.stateHistory().get(4).toStatus());
+    assertEquals(PaymentStatus.REFUND_REQUESTED, reloaded.stateHistory().get(5).toStatus());
+    assertEquals(7L, historyCount(payment.id()));
+  }
+
+  @Test
   void enforcesUnknownRetryLimitAndClearsScheduleOnResolution() {
     Payment payment = createDefaultPayment();
 

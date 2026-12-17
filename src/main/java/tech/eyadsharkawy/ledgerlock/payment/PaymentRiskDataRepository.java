@@ -12,8 +12,9 @@ class PaymentRiskDataRepository {
 
   private static final String DAILY_TOTAL_SQL =
       "select coalesce(sum(bill_amount), 0) from payments "
-          + "where payer_user_id = ? and created_at >= ? "
-          + "and status in ('FUNDS_HELD', 'SENT_TO_BILLER', 'UNKNOWN', 'COMPLETED')";
+          + "where payer_user_id = ? and created_at >= ? and created_at < ? "
+          + "and status in ('FUNDS_HELD', 'SENT_TO_BILLER', 'UNKNOWN', 'COMPLETED', "
+          + "'REFUND_REQUESTED')";
 
   private static final String RECENT_ATTEMPTS_SQL =
       "select count(*) from payments where initiated_by_user_id = ? and created_at >= ?";
@@ -24,10 +25,14 @@ class PaymentRiskDataRepository {
     this.jdbcTemplate = jdbcTemplate;
   }
 
-  BigDecimal dailyPrincipalTotal(UUID payerUserId, Instant startOfDay) {
+  BigDecimal dailyPrincipalTotal(UUID payerUserId, Instant startOfDay, Instant startOfNextDay) {
     BigDecimal amount =
         jdbcTemplate.queryForObject(
-            DAILY_TOTAL_SQL, BigDecimal.class, payerUserId, Timestamp.from(startOfDay));
+            DAILY_TOTAL_SQL,
+            BigDecimal.class,
+            payerUserId,
+            Timestamp.from(startOfDay),
+            Timestamp.from(startOfNextDay));
     return amount == null ? BigDecimal.ZERO.setScale(2) : amount;
   }
 
