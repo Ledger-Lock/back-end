@@ -25,9 +25,7 @@ public record PaymentAmounts(
 
   /** Returns the total amount held from the payer wallet ({@code billAmount + serviceFee}). */
   public BigDecimal totalAmount() {
-    BigDecimal total = billAmount.add(serviceFee).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
-    requireNumericPrecision(total, "totalAmount");
-    return total;
+    return billAmount.add(serviceFee).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
   }
 
   private static BigDecimal normalizeAmount(BigDecimal value, String fieldName) {

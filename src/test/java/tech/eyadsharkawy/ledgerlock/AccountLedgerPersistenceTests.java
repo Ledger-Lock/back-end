@@ -92,6 +92,8 @@ class AccountLedgerPersistenceTests {
 
   @Test
   void rejectsLedgerEntryTypesThatDoNotMatchTheAccountKind() {
+    UUID invalidSystemEntryId = UUID.randomUUID();
+    String invalidSystemReference = "LEDGER-TYPE-" + UUID.randomUUID();
     assertThrows(
         DataAccessException.class,
         () ->
@@ -99,9 +101,26 @@ class AccountLedgerPersistenceTests {
                 "insert into ledger_entries (id, wallet_id, account_code, entry_type, amount, "
                     + "payment_reference, reason, available_after, held_after, created_at) "
                     + "values (?, null, ?, 'TOP_UP', 1.00, ?, 'Invalid account posting', null, null, now())",
-                UUID.randomUUID(),
+                invalidSystemEntryId,
                 "PLATFORM_FEE_REVENUE",
-                "LEDGER-TYPE-" + UUID.randomUUID()));
+                invalidSystemReference));
+
+    UUID userId = UUID.randomUUID();
+    authenticate(userId, "ROLE_CUSTOMER");
+    accountsService.registerAccount(userId, AccountRole.CUSTOMER, VerificationLevel.BASIC);
+    UUID walletId = accountsService.getWallet(userId).id();
+    UUID invalidWalletEntryId = UUID.randomUUID();
+    String invalidWalletReference = "LEDGER-WALLET-TYPE-" + UUID.randomUUID();
+    assertThrows(
+        DataAccessException.class,
+        () ->
+            jdbcTemplate.update(
+                "insert into ledger_entries (id, wallet_id, account_code, entry_type, amount, "
+                    + "payment_reference, reason, available_after, held_after, created_at) "
+                    + "values (?, ?, null, 'FEE_REVENUE', 1.00, ?, 'Invalid wallet posting', 0.00, 0.00, now())",
+                invalidWalletEntryId,
+                walletId,
+                invalidWalletReference));
   }
 
   @Test
@@ -148,7 +167,7 @@ class AccountLedgerPersistenceTests {
             + "when 'TOP_UP' then amount when 'REFUND' then amount "
             + "when 'AGENT_COMMISSION' then amount when 'HOLD' then -amount "
             + "when 'RELEASE' then amount when 'COMMISSION_REVERSAL' then -amount "
-            + "else 0 end), 0) from ledger_entries where wallet_id = ?",
+            + "else 0 end), 0.00) from ledger_entries where wallet_id = ?",
         BigDecimal.class,
         walletId);
   }
@@ -157,7 +176,7 @@ class AccountLedgerPersistenceTests {
     return jdbcTemplate.queryForObject(
         "select coalesce(sum(case entry_type "
             + "when 'HOLD' then amount when 'RELEASE' then -amount "
-            + "when 'CAPTURE' then -amount else 0 end), 0) "
+            + "when 'CAPTURE' then -amount else 0 end), 0.00) "
             + "from ledger_entries where wallet_id = ?",
         BigDecimal.class,
         walletId);

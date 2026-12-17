@@ -208,12 +208,13 @@ class FeeCalculatorTest {
         () -> new FeeBreakdown(null, BigDecimal.ONE, BigDecimal.ZERO, false));
 
     BigDecimal maximumAmount = new BigDecimal("99999999999999999.99");
+    BigDecimal oneCent = new BigDecimal("0.01");
     FeeBreakdown maximumBreakdown =
         new FeeBreakdown(maximumAmount, BigDecimal.ZERO, BigDecimal.ZERO, false);
     assertEquals(maximumAmount, maximumBreakdown.totalAmount());
     assertThrows(
         IllegalArgumentException.class,
-        () -> new FeeBreakdown(maximumAmount, new BigDecimal("0.01"), BigDecimal.ZERO, false));
+        () -> new FeeBreakdown(maximumAmount, oneCent, BigDecimal.ZERO, false));
 
     Instant endAfterStart = NOW.plusSeconds(60);
     Instant endBeforeStart = NOW.minusSeconds(1);

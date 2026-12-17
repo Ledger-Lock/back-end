@@ -99,18 +99,25 @@ class WalletTest {
     Wallet wallet = new Wallet(UUID.randomUUID());
     wallet.credit(LedgerEntryType.TOP_UP, new BigDecimal("10.00"), "TOPUP-VALID", "Deposit", NOW);
     WalletSnapshotState before = state(wallet);
+    BigDecimal two = new BigDecimal("2.00");
 
     assertThrows(
         IllegalArgumentException.class,
         () -> wallet.credit(LedgerEntryType.REFUND, BigDecimal.ONE, " ", "Refund", NOW));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> wallet.hold(new BigDecimal("2.00"), "PAY-INVALID", " ", NOW));
+    assertThrows(IllegalArgumentException.class, () -> wallet.hold(two, "PAY-INVALID", " ", NOW));
     assertThrows(
         IllegalArgumentException.class,
         () -> wallet.reverseCommission(BigDecimal.ONE, " ", "Refund", NOW));
 
     assertEquals(before, state(wallet));
+
+    wallet.hold(two, "PAY-VALID-HOLD", "Reserve", NOW);
+    WalletSnapshotState afterHold = state(wallet);
+    assertThrows(IllegalArgumentException.class, () -> wallet.release(two, " ", "Release", NOW));
+    assertThrows(
+        IllegalArgumentException.class, () -> wallet.capture(two, "PAY-INVALID", " ", NOW));
+
+    assertEquals(afterHold, state(wallet));
   }
 
   @Test
@@ -118,17 +125,17 @@ class WalletTest {
     Wallet wallet = new Wallet(UUID.randomUUID());
     BigDecimal maximum = new BigDecimal("99999999999999999.99");
     BigDecimal overflow = new BigDecimal("100000000000000000.00");
+    BigDecimal oneCent = new BigDecimal("0.01");
+    UUID restoreWalletId = UUID.randomUUID();
     wallet.credit(LedgerEntryType.TOP_UP, maximum, "TOPUP-MAX", "Maximum balance", NOW);
     WalletSnapshotState atMaximum = state(wallet);
 
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            wallet.credit(
-                LedgerEntryType.TOP_UP, new BigDecimal("0.01"), "TOPUP-OVER", "Overflow", NOW));
+        () -> wallet.credit(LedgerEntryType.TOP_UP, oneCent, "TOPUP-OVER", "Overflow", NOW));
     assertThrows(
         IllegalArgumentException.class,
-        () -> Wallet.restore(UUID.randomUUID(), overflow, BigDecimal.ZERO));
+        () -> Wallet.restore(restoreWalletId, overflow, BigDecimal.ZERO));
     assertThrows(
         IllegalArgumentException.class,
         () ->
@@ -145,6 +152,7 @@ class WalletTest {
 
   @Test
   void rejectsLedgerMovementTypesThatDoNotMatchTheirAccountKind() {
+    UUID entryId = UUID.randomUUID();
     UUID walletId = UUID.randomUUID();
     BigDecimal amount = new BigDecimal("1.00");
     BigDecimal balance = BigDecimal.ZERO.setScale(2);
@@ -153,7 +161,7 @@ class WalletTest {
         IllegalArgumentException.class,
         () ->
             new LedgerEntry(
-                UUID.randomUUID(),
+                entryId,
                 walletId,
                 null,
                 LedgerEntryType.FEE_REVENUE,
