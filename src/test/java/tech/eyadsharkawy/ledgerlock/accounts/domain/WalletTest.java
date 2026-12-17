@@ -70,6 +70,7 @@ class WalletTest {
     Wallet wallet = new Wallet(UUID.randomUUID());
     BigDecimal subCent = new BigDecimal("0.001");
     UUID walletId = wallet.id();
+    UUID entryId = UUID.randomUUID();
     BigDecimal zero = BigDecimal.ZERO.setScale(2);
 
     assertThrows(
@@ -81,7 +82,7 @@ class WalletTest {
         IllegalArgumentException.class,
         () ->
             new LedgerEntry(
-                UUID.randomUUID(),
+                entryId,
                 walletId,
                 null,
                 LedgerEntryType.TOP_UP,
