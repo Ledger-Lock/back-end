@@ -451,7 +451,7 @@ class PaymentFinancialLifecycleTests {
     UUID customerId = createAccount(AccountRole.CUSTOMER);
     authenticate(customerId, AccountRole.CUSTOMER);
     accountsService.creditTopUp(
-        customerId, new BigDecimal("7000.00"), "TOPUP-DAILY-RACE", "Deposit");
+        customerId, new BigDecimal("7000.00"), "TOPUP-DAILY-RACE", TOP_UP_REASON);
     PaymentRequest firstRequest =
         requestWithAmount(customerId, customerId, "idem-daily-race-1", "3000.00");
     PaymentRequest secondRequest =
@@ -485,7 +485,7 @@ class PaymentFinancialLifecycleTests {
     }
 
     assertEquals(new BigDecimal("3002.50"), accountsService.getWallet(customerId).heldBalance());
-    assertEquals(1L, count("HOLD", "wallet_id", walletId(customerId)));
+    assertEquals(1L, count("HOLD", WALLET_ID_COLUMN, walletId(customerId)));
     assertEquals(
         new BigDecimal("3000.00"),
         jdbcTemplate.queryForObject(
