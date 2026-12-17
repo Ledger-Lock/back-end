@@ -14,7 +14,7 @@ immutable ledger accounting, pessimistic wallet locking, and idempotent payment 
 * **Security:** Stateless Spring Security JWT RBAC (`CUSTOMER`, `AGENT`, `SUPPORT`, `ADMIN`)
 * **Observability & API Docs:** Spring Boot Actuator, OpenAPI / Swagger UI (`springdoc-openapi`), ECS structured JSON
   logging (`prod` profile) with SLF4J `MDC` correlation
-* **Quality Gates & CI/CD:** Spotless (Google Java Format), Checkstyle (`google_checks.xml`), JaCoCo (`>= 70%`
+* **Quality Gates & CI/CD:** Spotless (Google Java Format), Checkstyle (`google_checks.xml`), ArchUnit (`ModularArchitectureTest`), JaCoCo (`>= 70%`
   coverage), SonarQube, Testcontainers, and GitHub Actions
 
 ### Modular Monolith Packages (`tech.eyadsharkawy.ledgerlock`)
@@ -27,10 +27,10 @@ src/main/java/tech/eyadsharkawy/ledgerlock/
 ├── fees/             # Strategy-based fee calculation, promotions, and agent commissions
 ├── fraud/            # Chain of Responsibility rules (status, velocity, single & daily limits)
 ├── integration/      # BillerAdapter implementations (ElectroCo REST, AquaCo SOAP, TopUpNet Async, NetCo)
-├── notifications/    # Event-driven SMS/push dispatch with 3-attempt retry handling
-├── payment/          # Bill inquiry, idempotent payment orchestration, state machine, webhook callbacks
-├── reconciliation/   # Nightly biller CSV settlement parsing and discrepancy reporting
-└── security/         # Stateless JWT filter, token provider, and role-based access rules
+├── notifications/    # Kafka consumer, SMS/push dispatchers, and 3-attempt retry scheduler
+├── payment/          # Bill inquiry, payment orchestration, state machine, Kafka event bridge, retry scheduler
+├── reconciliation/   # Biller settlement CSV parsing, discrepancy detection, and audit reports
+└── security/         # Actor resolution, system-context runner, and stateless RBAC helpers
 ```
 
 ---
@@ -40,7 +40,11 @@ src/main/java/tech/eyadsharkawy/ledgerlock/
 * **[Software Requirements Specification (`docs/requirements.md`)](./docs/requirements.md)** — Functional requirements
   (`FR-1` to `FR-29`), measurable NFR targets, and resolved domain ambiguities.
 * **[Phase 1 Design Pack (`docs/design/`)](./docs/design/README.md)** — Use Case, Domain Class, Sequence, Payment State
-  Machine, and PostgreSQL ER diagrams.
+  Machine, PostgreSQL ER, and Financial Ledger diagrams.
+* **[Architecture Decision Records (`docs/adr/`)](./docs/adr/README.md)** — ADRs covering modular monolith boundaries,
+  immutable ledger locking, self-contained security, adapter isolation, and Kafka notifications/reconciliation.
+* **[Performance Test Runbook (`docs/performance-results.md`)](./docs/performance-results.md)** — k6 load test script
+  (`perf/payment-load-test.js`) and post-run ledger invariant verification SQL.
 * **[AI Prompt Log (`docs/prompt-log.md`)](./docs/prompt-log.md)** — Traceability log of AI-assisted architecture,
   requirements, and implementation decisions.
 
