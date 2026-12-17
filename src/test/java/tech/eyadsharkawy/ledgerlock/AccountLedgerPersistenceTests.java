@@ -701,6 +701,51 @@ class AccountLedgerPersistenceTests {
                     """))
         .andExpect(status().isBadRequest());
 
+    for (String oversizedPayload :
+        List.of(
+            """
+            {
+              "fullName": "%s",
+              "email": "oversized-name@example.com",
+              "phoneNumber": "+201200000001",
+              "password": "Password123"
+            }
+            """
+                .formatted("n".repeat(256)),
+            """
+            {
+              "fullName": "Oversized Email",
+              "email": "%s",
+              "phoneNumber": "+201200000002",
+              "password": "Password123"
+            }
+            """
+                .formatted("e".repeat(245) + "@example.com"),
+            """
+            {
+              "fullName": "Oversized Phone",
+              "email": "oversized-phone@example.com",
+              "phoneNumber": "%s",
+              "password": "Password123"
+            }
+            """
+                .formatted("1".repeat(33)))) {
+      long usersBefore = countAll("users");
+      long walletsBefore = countAll("wallets");
+      long auditsBefore = countAll("audit_logs");
+
+      mockMvc
+          .perform(
+              post("/api/v1/auth/register")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(oversizedPayload))
+          .andExpect(status().isBadRequest());
+
+      assertEquals(usersBefore, countAll("users"));
+      assertEquals(walletsBefore, countAll("wallets"));
+      assertEquals(auditsBefore, countAll("audit_logs"));
+    }
+
     assertEquals(usersBeforeFailures, countAll("users"));
     assertEquals(walletsBeforeFailures, countAll("wallets"));
     assertEquals(auditsBeforeFailures, countAll("audit_logs"));
