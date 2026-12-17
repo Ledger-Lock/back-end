@@ -123,12 +123,16 @@ class PaymentFinancialLifecycleTests {
         paymentExecutionService.fail(started.payment().id(), "Duplicate failure callback");
 
     assertEquals(PaymentStatus.REFUNDED, failed.payment().status());
+    assertFalse(failed.duplicate());
     assertTrue(duplicateFailure.duplicate());
     assertEquals(PaymentStatus.REFUNDED, duplicateFailure.payment().status());
+    assertEquals(
+        failed.payment().stateHistory().size(), duplicateFailure.payment().stateHistory().size());
     assertEquals(PaymentStatus.FAILED, failed.payment().stateHistory().getLast().fromStatus());
     assertEquals(PaymentStatus.REFUNDED, failed.payment().stateHistory().getLast().toStatus());
     assertEquals(
         new BigDecimal("100.00"), accountsService.getWallet(customerId).availableBalance());
+    assertEquals(new BigDecimal("0.00"), accountsService.getWallet(customerId).heldBalance());
     assertEquals(new BigDecimal("0.00"), accountsService.getWallet(agentId).availableBalance());
     assertEquals(1L, count("HOLD", WALLET_ID_COLUMN, walletId(customerId)));
     assertEquals(1L, count("RELEASE", WALLET_ID_COLUMN, walletId(customerId)));
@@ -202,6 +206,7 @@ class PaymentFinancialLifecycleTests {
       assertTrue(firstResult.duplicate() ^ secondResult.duplicate());
     }
 
+    assertEquals(new BigDecimal("47.50"), accountsService.getWallet(customerId).availableBalance());
     assertEquals(new BigDecimal("52.50"), accountsService.getWallet(customerId).heldBalance());
     assertEquals(1L, count("HOLD", WALLET_ID_COLUMN, walletId(customerId)));
     assertEquals(
