@@ -70,7 +70,7 @@ public class DevActorHeaderFilter extends OncePerRequestFilter {
     }
     try {
       return UUID.fromString(value.trim());
-    } catch (IllegalArgumentException ex) {
+    } catch (IllegalArgumentException _) {
       return null;
     }
   }

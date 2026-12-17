@@ -16,6 +16,8 @@ import tech.eyadsharkawy.ledgerlock.payment.domain.InvalidPaymentTransitionExcep
 @RestControllerAdvice(assignableTypes = PaymentController.class)
 class PaymentExceptionHandler {
 
+  private static final String ERROR_VALIDATION = "VALIDATION_ERROR";
+
   @ExceptionHandler(IdempotencyKeyConflictException.class)
   ProblemDetail idempotencyConflict(IdempotencyKeyConflictException ex) {
     return problem(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT", ex.getMessage());
@@ -38,14 +40,14 @@ class PaymentExceptionHandler {
 
   @ExceptionHandler(BillerValidationException.class)
   ProblemDetail billerValidation(BillerValidationException ex) {
-    ProblemDetail pd = problem(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", ex.getMessage());
+    ProblemDetail pd = problem(HttpStatus.BAD_REQUEST, ERROR_VALIDATION, ex.getMessage());
     pd.setProperty("errors", ex.errors());
     return pd;
   }
 
   @ExceptionHandler(IllegalArgumentException.class)
   ProblemDetail badRequest(IllegalArgumentException ex) {
-    return problem(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", ex.getMessage());
+    return problem(HttpStatus.BAD_REQUEST, ERROR_VALIDATION, ex.getMessage());
   }
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -54,7 +56,7 @@ class PaymentExceptionHandler {
         ex.getBindingResult().getFieldErrors().stream()
             .map(field -> field.getField() + " " + field.getDefaultMessage())
             .toList();
-    ProblemDetail pd = problem(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Invalid request body");
+    ProblemDetail pd = problem(HttpStatus.BAD_REQUEST, ERROR_VALIDATION, "Invalid request body");
     pd.setProperty("errors", errors);
     return pd;
   }

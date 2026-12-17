@@ -144,21 +144,21 @@ public class PaymentOrchestrationService {
   private void applyBillerOutcome(UUID paymentId, BillerPaymentResult result) {
     switch (result.status()) {
       case CONFIRMED -> {
-        if (hasText(result.billerReference())) {
-          paymentLifecycleService.recordBillerTransactionId(paymentId, result.billerReference());
-        }
+        recordBillerReferenceIfPresent(paymentId, result);
         paymentExecutionService.complete(paymentId, "Biller confirmed payment");
       }
       case REFUSED ->
           paymentExecutionService.fail(paymentId, formatReason(result, "Biller refused"));
-      case PENDING -> {
-        if (hasText(result.billerReference())) {
-          paymentLifecycleService.recordBillerTransactionId(paymentId, result.billerReference());
-        }
-      }
+      case PENDING -> recordBillerReferenceIfPresent(paymentId, result);
       case UNKNOWN ->
           paymentExecutionService.markUnknown(paymentId, formatReason(result, "Biller timeout"));
       default -> throw new IllegalStateException("Unexpected biller status: " + result.status());
+    }
+  }
+
+  private void recordBillerReferenceIfPresent(UUID paymentId, BillerPaymentResult result) {
+    if (hasText(result.billerReference())) {
+      paymentLifecycleService.recordBillerTransactionId(paymentId, result.billerReference());
     }
   }
 
@@ -217,7 +217,7 @@ public class PaymentOrchestrationService {
   private static ServiceCategory parseServiceCategory(String serviceCode) {
     try {
       return ServiceCategory.valueOf(serviceCode.trim().toUpperCase(Locale.ROOT));
-    } catch (IllegalArgumentException ex) {
+    } catch (IllegalArgumentException _) {
       throw new BillerValidationException("Unsupported service category: " + serviceCode);
     }
   }
