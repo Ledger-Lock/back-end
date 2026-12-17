@@ -67,8 +67,7 @@ class UserAccountEntity {
       String phoneNumber,
       String passwordHash,
       Instant createdAt) {
-    UserAccountEntity entity =
-        create(id, AccountRole.CUSTOMER, VerificationLevel.BASIC, createdAt);
+    UserAccountEntity entity = create(id, AccountRole.CUSTOMER, VerificationLevel.BASIC, createdAt);
     entity.fullName = fullName;
     entity.email = email;
     entity.phoneNumber = phoneNumber;

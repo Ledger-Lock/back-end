@@ -35,7 +35,6 @@ class AccountsServiceImpl implements AccountsService {
   private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
   private static final int MONEY_PRECISION = 19;
 
-
   private final UserAccountRepository accountRepository;
   private final WalletRepository walletRepository;
   private final LedgerEntryRepository ledgerEntryRepository;
@@ -444,8 +443,7 @@ class AccountsServiceImpl implements AccountsService {
     UserAccountEntity account = lockAccountEntity(userId);
     account.upgradeVerification();
     accountRepository.save(account);
-    auditService.log(
-        "ACCOUNT_VERIFICATION_UPGRADED", ENTITY_TYPE_USER, userId.toString(), reason);
+    auditService.log("ACCOUNT_VERIFICATION_UPGRADED", ENTITY_TYPE_USER, userId.toString(), reason);
     return account.toProfile();
   @Transactional(readOnly = true)
   public List<LedgerEntry> getEntriesForPaymentReference(String paymentReference) {
@@ -514,7 +512,8 @@ class AccountsServiceImpl implements AccountsService {
             .findByWalletIdAndPaymentReferenceAndType(walletId, reference, LedgerEntryType.HOLD)
             .orElseThrow(
                 () ->
-                    new IllegalStateException("Hold not found for payment reference: " + reference));
+                    new IllegalStateException(
+                        "Hold not found for payment reference: " + reference));
     if (hold.amount().compareTo(amount) != 0) {
       throw new IllegalArgumentException(
           "Settlement amount does not match original hold for payment reference: " + reference);

@@ -371,7 +371,8 @@ class AccountLedgerPersistenceTests {
 
     AccountProfile upgraded = accountsService.upgradeVerification(userId, "KYC approved");
     assertEquals(VerificationLevel.VERIFIED, upgraded.verificationLevel());
-    assertEquals(VerificationLevel.VERIFIED, accountsService.getAccount(userId).verificationLevel());
+    assertEquals(
+        VerificationLevel.VERIFIED, accountsService.getAccount(userId).verificationLevel());
     assertEquals(
         1L,
         jdbcTemplate.queryForObject(
@@ -449,7 +450,7 @@ class AccountLedgerPersistenceTests {
   }
 
   @Test
- void verifiesV7MigrationAndUniquePartialIndexesOnUsers() {
+  void verifiesV7MigrationAndUniquePartialIndexesOnUsers() {
     Long v7SuccessCount =
         jdbcTemplate.queryForObject(
             "select count(*) from flyway_schema_history where version = '7' and success = true",
@@ -473,7 +474,8 @@ class AccountLedgerPersistenceTests {
     accountsService.registerAccount(legacyTwo, AccountRole.CUSTOMER, VerificationLevel.BASIC);
 
     String uniqueEmail = "v7-" + UUID.randomUUID() + "@example.com";
-    String uniquePhone = "+2011" + Math.abs(UUID.randomUUID().getMostSignificantBits() % 100000000L);
+    String uniquePhone =
+        "+2011" + Math.abs(UUID.randomUUID().getMostSignificantBits() % 100000000L);
     UUID firstId = UUID.randomUUID();
     UUID secondId = UUID.randomUUID();
     UUID thirdId = UUID.randomUUID();
@@ -559,7 +561,8 @@ class AccountLedgerPersistenceTests {
             "select currency, available_balance, held_balance from wallets where user_id = ?",
             userId);
     assertEquals("EGP", walletRow.get("currency"));
-    assertEquals(0, new BigDecimal("0.00").compareTo((BigDecimal) walletRow.get("available_balance")));
+    assertEquals(
+        0, new BigDecimal("0.00").compareTo((BigDecimal) walletRow.get("available_balance")));
     assertEquals(0, new BigDecimal("0.00").compareTo((BigDecimal) walletRow.get("held_balance")));
 
     Long auditCount =

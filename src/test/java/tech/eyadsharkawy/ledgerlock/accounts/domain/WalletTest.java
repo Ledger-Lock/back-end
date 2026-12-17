@@ -121,8 +121,7 @@ class WalletTest {
         NullPointerException.class,
         () -> wallet.credit(LedgerEntryType.TOP_UP, null, "TOPUP-NULL", "Null amount", NOW));
     assertThrows(
-        NullPointerException.class,
-        () -> wallet.hold(null, "PAY-NULL", "Null amount", NOW));
+        NullPointerException.class, () -> wallet.hold(null, "PAY-NULL", "Null amount", NOW));
   }
 
   @Test
@@ -192,7 +191,8 @@ class WalletTest {
         () -> emptyWallet.reverseCommission(extraScale, "PAY-4", "Extra scale", NOW));
   }
 
-   @Test
+
+  @Test
   void invalidMovementMetadataDoesNotChangeWalletBalancesOrHistory() {
     Wallet wallet = new Wallet(UUID.randomUUID());
     wallet.credit(LedgerEntryType.TOP_UP, new BigDecimal("10.00"), "TOPUP-VALID", "Deposit", NOW);
