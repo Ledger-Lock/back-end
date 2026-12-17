@@ -4,14 +4,17 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tech.eyadsharkawy.ledgerlock.fees.FeeBreakdown;
 import tech.eyadsharkawy.ledgerlock.payment.domain.IdempotencyKeyConflictException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.Payment;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentAmounts;
@@ -55,6 +58,29 @@ public class PaymentLifecycleService {
             idempotencyKey,
             new PaymentAmounts(billAmount, serviceFee, agentCommission),
             clock);
+    return createOrReplay(candidate, entity -> {});
+  }
+
+  @Transactional
+  Payment createPayment(PaymentRequest request, UUID serviceId, FeeBreakdown fee) {
+    Payment candidate =
+        new Payment(
+            UUID.randomUUID(),
+            request.paymentReference(),
+            request.idempotencyKey(),
+            new PaymentAmounts(fee.billAmount(), fee.serviceFee(), fee.agentCommission()),
+            clock);
+    return createOrReplay(
+        candidate,
+        entity ->
+            entity.assignExecutionMetadata(
+                request.payerUserId(),
+                request.initiatedByUserId(),
+                serviceId,
+                request.customerIdentifier()));
+  }
+
+  private Payment createOrReplay(Payment candidate, Consumer<PaymentEntity> metadataApplier) {
     paymentRepository.lockIdempotencyKey(candidate.idempotencyKey());
     Optional<PaymentEntity> existing =
         paymentRepository.findByIdempotencyKey(candidate.idempotencyKey());
@@ -78,11 +104,35 @@ public class PaymentLifecycleService {
     return withPaymentReferenceMdc(
         candidate.paymentReference(),
         () -> {
-          Payment saved =
-              paymentRepository.save(PaymentEntity.from(candidate, clock)).toDomain(clock);
+          PaymentEntity entity = PaymentEntity.from(candidate, clock);
+          metadataApplier.accept(entity);
+          Payment saved = paymentRepository.save(entity).toDomain(clock);
           log.info("Created payment {} in status {}", saved.paymentReference(), saved.status());
           return saved;
         });
+  }
+
+  /**
+   * Locks an idempotency key and returns its stored payment when one exists. The lock remains held
+   * until the caller's surrounding transaction completes.
+   */
+  @Transactional
+  public Optional<Payment> findByIdempotencyKey(String idempotencyKey) {
+    Objects.requireNonNull(idempotencyKey, "idempotencyKey must not be null");
+    paymentRepository.lockIdempotencyKey(idempotencyKey);
+    return paymentRepository
+        .findByIdempotencyKey(idempotencyKey)
+        .map(entity -> entity.toDomain(clock));
+  }
+
+  /** Returns a payment after acquiring its row lock for a multi-step financial operation. */
+  @Transactional
+  public Payment getPaymentForUpdate(UUID paymentId) {
+    PaymentEntity entity =
+        paymentRepository
+            .findByIdForUpdate(paymentId)
+            .orElseThrow(() -> new NoSuchElementException(PAYMENT_NOT_FOUND_PREFIX + paymentId));
+    return entity.toDomain(clock);
   }
 
   /** Applies and persists one valid lifecycle transition under a pessimistic row lock. */

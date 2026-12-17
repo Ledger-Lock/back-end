@@ -1,0 +1,69 @@
+package tech.eyadsharkawy.ledgerlock.accounts;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.UUID;
+import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
+
+@Entity
+@Table(name = "users")
+class UserAccountEntity {
+
+  @Id private UUID id;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 16)
+  private AccountRole role;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "verification_level", nullable = false, length = 16)
+  private VerificationLevel verificationLevel;
+
+  @Column(nullable = false)
+  private boolean active = true;
+
+  @Column(name = "manually_blocked", nullable = false)
+  private boolean manuallyBlocked;
+
+  @Column(name = "velocity_blocked_until")
+  private Instant velocityBlockedUntil;
+
+  @Column(name = "created_at", nullable = false, updatable = false)
+  private Instant createdAt;
+
+  protected UserAccountEntity() {}
+
+  static UserAccountEntity create(
+      UUID id, AccountRole role, VerificationLevel verificationLevel, Instant createdAt) {
+    UserAccountEntity entity = new UserAccountEntity();
+    entity.id = id;
+    entity.role = role;
+    entity.verificationLevel = verificationLevel;
+    entity.createdAt = createdAt;
+    return entity;
+  }
+
+  UUID id() {
+    return id;
+  }
+
+  AccountProfile toProfile() {
+    return new AccountProfile(
+        id, role, verificationLevel, active, manuallyBlocked, velocityBlockedUntil);
+  }
+
+  void setManualBlock(boolean blocked) {
+    manuallyBlocked = blocked;
+  }
+
+  void blockUntil(Instant blockedUntil) {
+    if (velocityBlockedUntil == null || velocityBlockedUntil.isBefore(blockedUntil)) {
+      velocityBlockedUntil = blockedUntil;
+    }
+  }
+}

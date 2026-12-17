@@ -35,6 +35,18 @@ class PaymentEntity {
   @Column(name = "idempotency_key", nullable = false, unique = true, length = 128)
   private String idempotencyKey;
 
+  @Column(name = "payer_user_id")
+  private UUID payerUserId;
+
+  @Column(name = "initiated_by_user_id")
+  private UUID initiatedByUserId;
+
+  @Column(name = "service_id")
+  private UUID serviceId;
+
+  @Column(name = "customer_identifier", length = 128)
+  private String customerIdentifier;
+
   @Column(name = "bill_amount", nullable = false, precision = 19, scale = 2)
   private BigDecimal billAmount;
 
@@ -94,6 +106,14 @@ class PaymentEntity {
 
   String paymentReference() {
     return paymentReference;
+  }
+
+  void assignExecutionMetadata(
+      UUID payerUserId, UUID initiatedByUserId, UUID serviceId, String customerIdentifier) {
+    this.payerUserId = payerUserId;
+    this.initiatedByUserId = initiatedByUserId;
+    this.serviceId = serviceId;
+    this.customerIdentifier = customerIdentifier;
   }
 
   Long version() {

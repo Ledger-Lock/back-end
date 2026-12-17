@@ -1,0 +1,61 @@
+package tech.eyadsharkawy.ledgerlock.accounts;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+import tech.eyadsharkawy.ledgerlock.accounts.domain.LedgerEntry;
+import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
+
+/** Public accounts-module operations used by payment, fraud, and support workflows. */
+public interface AccountsService {
+
+  /** Registers an account with a zero-balance EGP wallet and immutable audit record. */
+  AccountProfile registerAccount(UUID id, AccountRole role, VerificationLevel verificationLevel);
+
+  /** Returns account data needed for authorization and fraud evaluation. */
+  AccountProfile getAccount(UUID userId);
+
+  /** Locks and returns the account row for serialized risk evaluation or commission updates. */
+  AccountProfile lockAccount(UUID userId);
+
+  /** Returns a read-only wallet balance snapshot for the specified owner. */
+  WalletSnapshot getWallet(UUID userId);
+
+  /** Appends a top-up movement to the wallet and records its audit entry. */
+  LedgerEntry creditTopUp(UUID userId, BigDecimal amount, String reference, String reason);
+
+  /** Credits a customer wallet through a compensating refund movement. */
+  LedgerEntry creditRefund(UUID userId, BigDecimal amount, String reference, String reason);
+
+  /** Moves available funds into held funds and appends an immutable hold movement. */
+  LedgerEntry placeHold(UUID userId, BigDecimal amount, String reference, String reason);
+
+  /** Attempts to place a hold without creating a partial movement when funds are insufficient. */
+  boolean tryPlaceHold(UUID userId, BigDecimal amount, String reference, String reason);
+
+  /** Releases a payment hold exactly once and appends an immutable release movement. */
+  LedgerEntry releaseHold(UUID userId, BigDecimal amount, String reference, String reason);
+
+  /** Captures held funds after a successful biller response. */
+  LedgerEntry captureHold(UUID userId, BigDecimal amount, String reference, String reason);
+
+  /** Records gross platform fee revenue after a payment completes. */
+  LedgerEntry recordFeeRevenue(BigDecimal amount, String reference, String reason);
+
+  /** Reverses previously recorded fee revenue for an approved post-completion refund. */
+  LedgerEntry reverseFeeRevenue(BigDecimal amount, String reference, String reason);
+
+  /** Credits an agent's wallet after a payment completes, offsetting any commission recovery. */
+  BigDecimal creditAgentCommission(
+      UUID agentId, BigDecimal amount, String reference, String reason);
+
+  /** Reverses as much paid commission as the agent's available wallet balance can cover. */
+  BigDecimal reverseAgentCommission(
+      UUID agentId, BigDecimal amount, String reference, String reason);
+
+  /** Sets or clears a support-controlled manual block and writes an audit record. */
+  AccountProfile setManualBlock(UUID userId, boolean blocked, String reason);
+
+  /** Stores a temporary velocity block that expires at the supplied instant. */
+  AccountProfile blockForVelocity(UUID userId, Instant blockedUntil, String reason);
+}

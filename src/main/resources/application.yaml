@@ -37,3 +37,12 @@ ledgerlock:
       callback-url: ${TOPUPNET_CALLBACK_URL:http://localhost:8080/api/v1/callbacks/topupnet}
     netco:
       outbox-dir: ${NETCO_OUTBOX:netco-outbox}
+  fraud:
+    single-payment-minimum: 5.00
+    single-payment-maximum: 10000.00
+    basic-daily-limit: 5000.00
+    verified-daily-limit: 30000.00
+    max-attempts: 5
+    velocity-window: 60s
+    velocity-block-duration: 10m
+    accounting-zone: Africa/Cairo
