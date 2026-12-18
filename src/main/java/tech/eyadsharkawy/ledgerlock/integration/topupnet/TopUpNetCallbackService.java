@@ -74,15 +74,7 @@ public class TopUpNetCallbackService {
     } catch (DataIntegrityViolationException _) {
       return duplicate(callback, payload);
     }
-    publisher.publishEvent(
-        new BillerPaymentResultEvent(
-            callback.reference(),
-            TopUpNetAdapter.CODE,
-            status,
-            callback.topupId(),
-            callback.errorCode(),
-            callback.message(),
-            "CALLBACK"));
+    publishResult(callback, status);
     return Outcome.ACCEPTED;
   }
 
@@ -102,6 +94,12 @@ public class TopUpNetCallbackService {
   }
 
   private Outcome duplicate(TopUpNetCallback callback, String payload) {
+    String dedupeKey = TopUpNetAdapter.CODE + ":" + callback.reference();
+    boolean sameAsOriginal =
+        repository
+            .findByDedupeKey(dedupeKey)
+            .map(original -> payload.equals(original.payload()))
+            .orElse(false);
     log.warn(
         "Duplicate TopUpNet callback ignored for reference {} (status {})",
         callback.reference(),
@@ -115,7 +113,22 @@ public class TopUpNetCallbackService {
             null,
             true,
             clock));
+    if (sameAsOriginal) {
+      publishResult(callback, parseCallbackStatus(callback.status()));
+    }
     return Outcome.DUPLICATE_IGNORED;
+  }
+
+  private void publishResult(TopUpNetCallback callback, BillerPaymentStatus status) {
+    publisher.publishEvent(
+        new BillerPaymentResultEvent(
+            callback.reference(),
+            TopUpNetAdapter.CODE,
+            status,
+            callback.topupId(),
+            callback.errorCode(),
+            callback.message(),
+            "CALLBACK"));
   }
 
   private static <T> T withMdc(String paymentReference, Supplier<T> action) {
