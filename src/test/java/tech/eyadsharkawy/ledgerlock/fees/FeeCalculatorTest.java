@@ -24,7 +24,7 @@ class FeeCalculatorTest {
               new FixedFeeStrategy(new BigDecimal("2.50")),
               new PercentageWithMinimumFeeStrategy(new BigDecimal("0.015"), new BigDecimal("1.00")),
               new TieredInternetFeeStrategy(
-                  new BigDecimal("100.00"), new BigDecimal("2.00"), new BigDecimal("4.00"))),
+                  new BigDecimal("200.00"), new BigDecimal("2.00"), new BigDecimal("4.00"))),
           new ConfiguredPromotionService(List.of()),
           AGENT_COMMISSION_RATE,
           CLOCK);
@@ -45,7 +45,8 @@ class FeeCalculatorTest {
   void appliesInternetTierBelowAtAndAboveConfiguredThreshold() {
     assertBreakdown("NETCO", ServiceCategory.INTERNET, "50.00", "2.00", "52.00");
     assertBreakdown("NETCO", ServiceCategory.INTERNET, "100.00", "2.00", "102.00");
-    assertBreakdown("NETCO", ServiceCategory.INTERNET, "100.01", "4.00", "104.01");
+    assertBreakdown("NETCO", ServiceCategory.INTERNET, "200.00", "2.00", "202.00");
+    assertBreakdown("NETCO", ServiceCategory.INTERNET, "200.01", "4.00", "204.01");
   }
 
   @Test
@@ -244,7 +245,7 @@ class FeeCalculatorTest {
 
     FeeProperties.Mobile validMobile = new FeeProperties.Mobile(mobileRate, new BigDecimal("1.00"));
     FeeProperties.Internet validInternet =
-        new FeeProperties.Internet(new BigDecimal("100.00"), two, new BigDecimal("4.00"));
+        new FeeProperties.Internet(new BigDecimal("200.00"), two, new BigDecimal("4.00"));
     FeeProperties propsWithNullPromotions =
         new FeeProperties(two, AGENT_COMMISSION_RATE, validMobile, validInternet, null);
     assertTrue(propsWithNullPromotions.promotions().isEmpty());

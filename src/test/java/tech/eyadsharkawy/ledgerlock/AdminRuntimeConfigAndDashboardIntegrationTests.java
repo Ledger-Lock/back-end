@@ -60,7 +60,7 @@ class AdminRuntimeConfigAndDashboardIntegrationTests {
                       "agentCommissionRate": 0.40,
                       "mobilePercentageRate": 0.015,
                       "mobileMinimumFee": 1.00,
-                      "internetTierThreshold": 100.00,
+                      "internetTierThreshold": 200.00,
                       "internetLowTierFee": 2.00,
                       "internetHighTierFee": 4.00,
                       "reason": "Integration test fee update"

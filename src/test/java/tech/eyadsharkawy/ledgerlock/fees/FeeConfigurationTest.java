@@ -9,8 +9,11 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Properties;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.core.io.ClassPathResource;
 
 class FeeConfigurationTest {
 
@@ -25,7 +28,7 @@ class FeeConfigurationTest {
               "ledgerlock.fees.agent-commission-rate=0.40",
               "ledgerlock.fees.mobile.percentage-rate=0.015",
               "ledgerlock.fees.mobile.minimum-fee=1.00",
-              "ledgerlock.fees.internet.tier-threshold=100.00",
+              "ledgerlock.fees.internet.tier-threshold=200.00",
               "ledgerlock.fees.internet.low-tier-fee=2.00",
               "ledgerlock.fees.internet.high-tier-fee=4.00",
               "ledgerlock.fees.promotions[0].biller-code=ELEC-01",
@@ -57,5 +60,17 @@ class FeeConfigurationTest {
           assertEquals(new BigDecimal("77.50"), agentQuote.totalAmount());
           assertFalse(agentQuote.promotionApplied());
         });
+  }
+
+  @Test
+  void applicationDefaultsInternetFeeThresholdToAssignmentValue() {
+    YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
+    yaml.setResources(new ClassPathResource("application.yaml"));
+    Properties properties = yaml.getObject();
+
+    assertEquals(
+        0,
+        new BigDecimal(properties.getProperty("ledgerlock.fees.internet.tier-threshold"))
+            .compareTo(new BigDecimal("200.00")));
   }
 }

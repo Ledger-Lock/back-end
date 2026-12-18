@@ -685,29 +685,28 @@ The following standard auth flows do **not** exist in the backend:
 
 ### 5.7 Not for Frontend Use (System, Webhook, Direct Integration & Mock Endpoints)
 
-The following **18 endpoints** exist in the backend but are **not** for Frontend use:
+The following **17 endpoints** exist in the backend but are **not** for Frontend use:
 
-**A. System / Webhook / Direct Integration (`BillerApiController` — 7 endpoints):**
+**A. System / Webhook / Direct Integration (`BillerApiController` — 6 endpoints):**
 1. `POST /api/v1/callbacks/topupnet` — TopUpNet async webhook callback (`permitAll`; reachable in `prod`).
 2. `POST /api/v1/inquiries` — Direct biller inquiry bypassing fee calculation (`authenticated`; reachable in `prod`).
-3. `POST /api/v1/biller-payments` — Direct biller payment bypassing wallet/fraud/ledger (`authenticated`; reachable in `prod`).
-4. `GET /api/v1/biller-payments/{reference}` — Direct biller status check (`authenticated`; reachable in `prod`).
-5. `POST /api/v1/netco/batches` — Trigger NetCo CSV batch export (`authenticated`; reachable in `prod`).
-6. `POST /api/v1/netco/results` — Ingest NetCo settlement CSV (`authenticated`; reachable in `prod`).
-7. `GET /api/v1/netco/items` — List NetCo batch items (`authenticated`; reachable in `prod`).
+3. `GET /api/v1/biller-payments/{reference}` — Direct biller status check (`authenticated`; reachable in `prod`).
+4. `POST /api/v1/netco/batches` — Trigger NetCo CSV batch export (`authenticated`; reachable in `prod`).
+5. `POST /api/v1/netco/results` — Ingest NetCo settlement CSV (`authenticated`; reachable in `prod`).
+6. `GET /api/v1/netco/items` — List NetCo batch items (`authenticated`; reachable in `prod`).
 
 **B. Dev / Test Only Mock Billers (`MockControlController`, `MockAquaCoController`, `MockElectroCoController`, `MockTopUpNetController` — 11 endpoints, `@Hidden` in OpenAPI per `DISC-08`):**
-8. `POST /mock/control/{biller}` (`MockControlController`)
-9. `DELETE /mock/control` (`MockControlController`)
-10. `POST /mock/aquaco/soap` (`MockAquaCoController`)
-11. `POST /mock/electroco/v1/inquiry` (`MockElectroCoController`)
-12. `POST /mock/electroco/v1/payment` (`MockElectroCoController`)
-13. `GET /mock/electroco/v1/payment/{reference}` (`MockElectroCoController`)
-14. `POST /mock/electroco/v2/inquiry` (`MockElectroCoController`)
-15. `POST /mock/electroco/v2/payments` (`MockElectroCoController`)
-16. `GET /mock/electroco/v2/payments/{reference}` (`MockElectroCoController`)
-17. `POST /mock/topupnet/v1/topups` (`MockTopUpNetController`)
-18. `GET /mock/topupnet/v1/topups/{reference}` (`MockTopUpNetController`)
+7. `POST /mock/control/{biller}` (`MockControlController`)
+8. `DELETE /mock/control` (`MockControlController`)
+9. `POST /mock/aquaco/soap` (`MockAquaCoController`)
+10. `POST /mock/electroco/v1/inquiry` (`MockElectroCoController`)
+11. `POST /mock/electroco/v1/payment` (`MockElectroCoController`)
+12. `GET /mock/electroco/v1/payment/{reference}` (`MockElectroCoController`)
+13. `POST /mock/electroco/v2/inquiry` (`MockElectroCoController`)
+14. `POST /mock/electroco/v2/payments` (`MockElectroCoController`)
+15. `GET /mock/electroco/v2/payments/{reference}` (`MockElectroCoController`)
+16. `POST /mock/topupnet/v1/topups` (`MockTopUpNetController`)
+17. `GET /mock/topupnet/v1/topups/{reference}` (`MockTopUpNetController`)
 
 - **Reachability in `prod`:** All 11 `/mock/**` controllers are gated by `@ConditionalOnProperty(prefix = "ledgerlock.mock", name = "enabled", havingValue = "true")`. `MOCK_BILLERS` defaults to `false` in `application.yaml:77` and `docker-compose.prod.yaml:11`, so they are not registered in `prod` unless `MOCK_BILLERS=true` is explicitly set (in which case `/mock/**` is `permitAll` in `SecurityConfiguration.java:92`). **The Frontend must never call `/mock/**` endpoints.**
 
@@ -721,7 +720,7 @@ The following **18 endpoints** exist in the backend but are **not** for Frontend
 2. **Authentication & Authorization (Enforced vs. Gaps):**
    - Enforced at filter chain (`SecurityConfiguration.java:80-102`): `/api/v1/admin/accounts/*/block` and `/*/unblock` require `SUPPORT`; `/api/v1/admin/accounts/**` requires `SUPPORT` or `ADMIN`; `/api/v1/admin/**` requires `ADMIN`.
    - Enforced at service/controller layer via `SecurityActorProvider`: `WalletController` (`{userId}` endpoints require owner or `SUPPORT`/`ADMIN`), `PaymentController` (`GET /{reference}` requires payer or `SUPPORT`/`ADMIN`; `refund-requests` requires `CUSTOMER` payer; `refund-approve`/`refund-reject` require `SUPPORT`), `ReconciliationService.reconcile` (`SUPPORT`/`ADMIN`/`SYSTEM_ACTOR_ID`).
-   - **Endpoints with no role or ownership filter (any valid JWT accepted):** `GET /api/v1/notifications?paymentReference=...`, `GET /api/v1/reconciliation/reports`, `GET /api/v1/reconciliation/reports/{id}`, and `BillerApiController` (`/api/v1/inquiries`, `/biller-payments`, `/netco/*`).
+   - **Endpoints with no role or ownership filter (any valid JWT accepted):** `GET /api/v1/notifications?paymentReference=...`, `GET /api/v1/reconciliation/reports`, `GET /api/v1/reconciliation/reports/{id}`, and `BillerApiController` (`/api/v1/inquiries`, `GET /biller-payments/{reference}`, `/netco/*`). Payments must use `/api/v1/payments`.
 3. **Complete List of Public (`permitAll`) Endpoints (`SecurityConfiguration.java:80-93`):**
    - `POST /api/v1/auth/register`
    - `POST /api/v1/auth/login`
@@ -744,7 +743,7 @@ The following **18 endpoints** exist in the backend but are **not** for Frontend
 
 1. `GET /api/v1/notifications?paymentReference=...` has no ownership or `SUPPORT`/`ADMIN` check—any authenticated user can read `userId` and `payload` for any `paymentReference`. Is this intentional?
 2. `GET /api/v1/reconciliation/reports` and `GET /api/v1/reconciliation/reports/{id}` accept any authenticated JWT without a `SUPPORT`/`ADMIN` role check. Is this intentional?
-3. `BillerApiController` (`/api/v1/inquiries`, `/biller-payments`, `/netco/*`) accepts any authenticated JWT, allowing a `CUSTOMER` token to invoke direct biller payments or NetCo batch operations. Is this intentional?
+3. `BillerApiController` (`/api/v1/inquiries`, `GET /biller-payments/{reference}`, `/netco/*`) accepts any authenticated JWT, allowing a `CUSTOMER` token to invoke direct inquiries or NetCo batch operations. Is this intentional?
 4. `/mock/**` is `permitAll()` in `SecurityConfiguration`; if `MOCK_BILLERS=true` were ever enabled in production, mock control endpoints would be unauthenticated. Is this acceptable?
 
 ---
@@ -770,7 +769,7 @@ The following **18 endpoints** exist in the backend but are **not** for Frontend
 - **Fee Rules (statically configured in `application.yaml`):**
   - `ELECTRICITY` / `WATER`: `2.50` EGP fixed.
   - `MOBILE_TOPUP`: `1.5%` (`0.015`) with `1.00` EGP minimum (`RoundingMode.HALF_UP`).
-  - `INTERNET`: `2.00` EGP for `billAmount <= 100.00` EGP; `4.00` EGP above `100.00` EGP.
+  - `INTERNET`: `2.00` EGP for `billAmount <= 200.00` EGP; `4.00` EGP above `200.00` EGP.
   - **Active Promotion:** `0.00` EGP fee and `0.00` EGP agent commission.
 - **Agent Commission Visibility:** `40%` (`0.40`) of `serviceFee`, credited to the `AGENT` wallet only when the payment reaches `COMPLETED`. `PaymentView.agentCommission` is returned in `POST /api/v1/payments` and `GET /api/v1/payments/{reference}` responses (visible to the payer, `SUPPORT`, and `ADMIN`).
 
@@ -1031,7 +1030,6 @@ curl -H "Authorization: Bearer <accessToken>" \
 | `GET /api/v1/reconciliation/reports/{id}` | Yes | Partial (`DISC-01`,`07`) | Yes | No role filter; OpenAPI omits `401` |
 | `POST /api/v1/callbacks/topupnet` | Yes | Yes | Partial (via mock E2E) | Not for Frontend; `permitAll` webhook |
 | `POST /api/v1/inquiries` | Yes | Partial (`DISC-01`,`07`) | Yes | Not for Frontend; direct biller inquiry |
-| `POST /api/v1/biller-payments` | Yes | Partial (`DISC-01`,`07`) | **No** | Not for Frontend; **NO TEST EVIDENCE** |
 | `GET /api/v1/biller-payments/{reference}` | Yes | Partial (`DISC-01`,`07`) | **No** | Not for Frontend; **NO TEST EVIDENCE** |
 | `POST /api/v1/netco/batches` | Yes | Partial (`DISC-01`,`07`) | Yes | Not for Frontend; NetCo batch export |
 | `POST /api/v1/netco/results` | Yes | Partial (`DISC-01`,`07`) | Yes | Not for Frontend; NetCo CSV ingestion |

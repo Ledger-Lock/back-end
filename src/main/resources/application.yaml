@@ -49,7 +49,7 @@ ledgerlock:
       percentage-rate: 0.015
       minimum-fee: 1.00
     internet:
-      tier-threshold: 100.00
+      tier-threshold: 200.00
       low-tier-fee: 2.00
       high-tier-fee: 4.00
     promotions: []

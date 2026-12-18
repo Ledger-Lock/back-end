@@ -148,7 +148,7 @@ Ensure PostgreSQL and Kafka are running (for example via `docker compose up -d p
 | Payments & Refunds | `/api/v1/payments/**` | Authenticated (`inquiries`); `CUSTOMER`/`AGENT` (`POST /payments`); payer or `SUPPORT`/`ADMIN` (`GET /{reference}`); `CUSTOMER` payer (`refund-requests`); `SUPPORT` (`refund-approve`, `refund-reject`) |
 | Notifications | `/api/v1/notifications` | Authenticated |
 | Reconciliation | `/api/v1/reconciliation/reports*` | `POST` requires `SUPPORT`, `ADMIN`, or `SYSTEM_ACTOR_ID`; `GET` requires authenticated JWT |
-| Direct Biller & Webhooks | `/api/v1/callbacks/topupnet`; `/api/v1/inquiries`, `/biller-payments*`, `/netco/*` | `permitAll` (TopUpNet callback); Authenticated (direct integration endpoints) |
+| Direct Biller & Webhooks | `/api/v1/callbacks/topupnet`; `/api/v1/inquiries`, `GET /biller-payments/{reference}`, `/netco/*` | `permitAll` (TopUpNet callback); Authenticated (direct integration endpoints). Payments use `/api/v1/payments`. |
 | Mock Billers (Dev/Test) | `/mock/**` | `permitAll` when `ledgerlock.mock.enabled=true` (disabled by default) |
 
 ---

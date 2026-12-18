@@ -69,7 +69,7 @@ class RuntimeFeeConfigServiceTest {
                 new BigDecimal("0.40"),
                 new BigDecimal("0.015"),
                 new BigDecimal("1.00"),
-                new BigDecimal("100.00"),
+                new BigDecimal("200.00"),
                 new BigDecimal("2.00"),
                 new BigDecimal("4.00"),
                 "Seasonal fee adjustment"));
@@ -133,7 +133,7 @@ class RuntimeFeeConfigServiceTest {
         new BigDecimal("0.40"),
         new FeeProperties.Mobile(new BigDecimal("0.015"), new BigDecimal("1.00")),
         new FeeProperties.Internet(
-            new BigDecimal("100.00"), new BigDecimal("2.00"), new BigDecimal("4.00")),
+            new BigDecimal("200.00"), new BigDecimal("2.00"), new BigDecimal("4.00")),
         List.of());
   }
 }
