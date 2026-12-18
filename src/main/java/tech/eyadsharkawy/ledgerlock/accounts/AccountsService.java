@@ -4,7 +4,10 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.LedgerEntry;
+import tech.eyadsharkawy.ledgerlock.accounts.domain.LedgerEntryType;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
 
 /** Public accounts-module operations used by payment, fraud, and support workflows. */
@@ -31,6 +34,9 @@ public interface AccountsService {
 
   /** Returns the chronological ledger entry history for the specified owner's wallet. */
   List<LedgerEntry> getLedgerHistory(UUID userId);
+
+  /** Returns a paginated, optionally filtered ledger history for the specified owner's wallet. */
+  Page<LedgerEntry> getLedgerHistory(UUID userId, LedgerEntryType type, Pageable pageable);
 
   /** Appends a top-up movement to the wallet and records its audit entry. */
   LedgerEntry creditTopUp(UUID userId, BigDecimal amount, String reference, String reason);
