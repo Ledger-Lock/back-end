@@ -10,6 +10,10 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -196,6 +200,29 @@ class AccountsServiceImpl implements AccountsService {
     return ledgerEntryRepository.findByWalletIdOrderByCreatedAtAscIdAsc(wallet.id()).stream()
         .map(LedgerEntryEntity::toDomain)
         .toList();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Page<LedgerEntry> getLedgerHistory(UUID userId, LedgerEntryType type, Pageable pageable) {
+    Objects.requireNonNull(userId, "userId must not be null");
+    Objects.requireNonNull(pageable, "pageable must not be null");
+    WalletEntity wallet =
+        walletRepository
+            .findByUserId(userId)
+            .orElseThrow(() -> new NoSuchElementException(WALLET_NOT_FOUND + userId));
+    Pageable effectivePageable =
+        pageable.getSort().isSorted()
+            ? pageable
+            : PageRequest.of(
+                pageable.getPageNumber(),
+                pageable.getPageSize(),
+                Sort.by(Sort.Direction.ASC, "createdAt", "id"));
+    Page<LedgerEntryEntity> page =
+        type == null
+            ? ledgerEntryRepository.findByWalletId(wallet.id(), effectivePageable)
+            : ledgerEntryRepository.findByWalletIdAndType(wallet.id(), type, effectivePageable);
+    return page.map(LedgerEntryEntity::toDomain);
   }
 
   @Override

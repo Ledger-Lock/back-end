@@ -68,6 +68,6 @@ class WalletEntity {
   }
 
   WalletSnapshot toSnapshot() {
-    return new WalletSnapshot(id, userId, availableBalance, heldBalance);
+    return new WalletSnapshot(id, userId, currency, availableBalance, heldBalance);
   }
 }
