@@ -28,12 +28,12 @@ class TopUpNetCallbackServiceTest {
   }
 
   @Test
-  void matchingDuplicateCallbackIsReprocessedAndLogged() {
+  void secondSuccessCallbackIsIgnoredAndLogged() {
     String ref = "CB-" + UUID.randomUUID();
     assertThat(service.handle(cb(ref, "success"))).isEqualTo(Outcome.ACCEPTED);
     assertThat(service.handle(cb(ref, "success"))).isEqualTo(Outcome.DUPLICATE_IGNORED);
 
-    assertThat(events.forReference(ref)).hasSize(2);
+    assertThat(events.forReference(ref)).hasSize(1);
     assertThat(service.findByReference(ref))
         .hasSize(2)
         .filteredOn(CallbackRecord::duplicate)

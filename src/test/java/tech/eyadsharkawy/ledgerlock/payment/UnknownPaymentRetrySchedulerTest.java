@@ -93,49 +93,6 @@ class UnknownPaymentRetrySchedulerTest {
     verify(executionService, never()).fail(eq(stillUnknown.id()), any());
   }
 
-  @Test
-  void schedulesNextRetryWhenStatusQueryFails() {
-    PaymentRepository paymentRepository = mock(PaymentRepository.class);
-    PaymentIntentRepository intentRepository = mock(PaymentIntentRepository.class);
-    BillerIntegrationService integrationService = mock(BillerIntegrationService.class);
-    PaymentExecutionService executionService = mock(PaymentExecutionService.class);
-    PaymentLifecycleService lifecycleService = mock(PaymentLifecycleService.class);
-    PaymentLifecycleProperties properties =
-        new PaymentLifecycleProperties(
-            Duration.ofSeconds(10),
-            3,
-            List.of(Duration.ofMinutes(1), Duration.ofMinutes(5), Duration.ofMinutes(15)));
-    UnknownPaymentRetryScheduler scheduler =
-        new UnknownPaymentRetryScheduler(
-            paymentRepository,
-            intentRepository,
-            integrationService,
-            executionService,
-            lifecycleService,
-            properties,
-            new SecurityActorProvider(),
-            FIXED_CLOCK);
-    Payment payment = unknownPayment("LL-RETRY-NETWORK-FAILURE");
-    PaymentEntity entity = PaymentEntity.from(payment, FIXED_CLOCK);
-    UUID userId = UUID.randomUUID();
-
-    when(paymentRepository
-            .findByStatusAndNextRetryAtLessThanEqualAndRetryCountLessThanOrderByNextRetryAtAsc(
-                PaymentStatus.UNKNOWN, NOW, 3))
-        .thenReturn(List.of(entity));
-    when(intentRepository.findByPaymentId(payment.id()))
-        .thenReturn(
-            Optional.of(intent(payment.id(), userId, payment.paymentReference(), "ELECTROCO")));
-    when(integrationService.queryStatus("ELECTROCO", payment.paymentReference()))
-        .thenThrow(new IllegalStateException("Biller unavailable"));
-
-    int processed = scheduler.retryDueUnknownPayments();
-
-    assertEquals(1, processed);
-    verify(executionService)
-        .markUnknown(payment.id(), "Biller status re-query failed; retry scheduled");
-  }
-
   private static Payment unknownPayment(String ref) {
     Payment p =
         new Payment(

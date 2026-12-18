@@ -100,19 +100,6 @@ public class UnknownPaymentRetryScheduler {
           });
     } catch (RuntimeException ex) {
       log.warn("Failed scheduled re-query for UNKNOWN payment {}", reference, ex);
-      try {
-        actorProvider.runAsSystem(
-            () -> {
-              executionService.markUnknown(
-                  entity.id(), "Biller status re-query failed; retry scheduled");
-              return null;
-            });
-      } catch (RuntimeException retrySchedulingException) {
-        log.error(
-            "Could not schedule the next UNKNOWN payment retry for {}",
-            reference,
-            retrySchedulingException);
-      }
     } finally {
       restoreMdc(MDC_PAYMENT_REFERENCE, prevRef);
       restoreMdc(MDC_BILLER_CODE, prevBiller);

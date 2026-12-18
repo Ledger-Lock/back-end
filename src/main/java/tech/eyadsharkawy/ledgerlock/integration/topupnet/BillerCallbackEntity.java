@@ -64,10 +64,6 @@ class BillerCallbackEntity {
     return status;
   }
 
-  String payload() {
-    return payload;
-  }
-
   boolean duplicate() {
     return duplicate;
   }
