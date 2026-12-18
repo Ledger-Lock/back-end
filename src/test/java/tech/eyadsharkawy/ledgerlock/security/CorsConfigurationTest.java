@@ -1,7 +1,6 @@
 package tech.eyadsharkawy.ledgerlock.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
@@ -44,7 +43,7 @@ class CorsConfigurationTest {
     assertEquals(
         List.of("Authorization", "Content-Type", "Idempotency-Key"),
         corsConfig.getAllowedHeaders());
-    assertFalse(Boolean.TRUE.equals(corsConfig.getAllowCredentials()));
+    assertEquals(Boolean.FALSE, corsConfig.getAllowCredentials());
     assertEquals(3600L, corsConfig.getMaxAge());
   }
 
@@ -101,6 +100,8 @@ class CorsConfigurationTest {
   private static class DummyAuthController {
 
     @PostMapping(AUTH_LOGIN_PATH)
-    void login() {}
+    void login() {
+      // Stub endpoint solely for registering the route in MockMvc CORS preflight tests.
+    }
   }
 }
