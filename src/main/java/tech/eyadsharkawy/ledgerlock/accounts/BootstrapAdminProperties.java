@@ -13,12 +13,12 @@ record BootstrapAdminProperties(
     password = normalize(password);
 
     boolean anyCredentialSet = !email.isEmpty() || !phoneNumber.isEmpty() || !password.isEmpty();
-    if (anyCredentialSet) {
-      if (fullName.isEmpty() || email.isEmpty() || phoneNumber.isEmpty() || password.isEmpty()) {
-        throw new IllegalArgumentException(
-            "ledgerlock.bootstrap-admin requires full-name, email, phone-number, and password"
-                + " when any bootstrap credential is set");
-      }
+    boolean anyFieldMissing =
+        fullName.isEmpty() || email.isEmpty() || phoneNumber.isEmpty() || password.isEmpty();
+    if (anyCredentialSet && anyFieldMissing) {
+      throw new IllegalArgumentException(
+          "ledgerlock.bootstrap-admin requires full-name, email, phone-number, and password"
+              + " when any bootstrap credential is set");
     }
   }
 

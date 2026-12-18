@@ -42,6 +42,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @EnableConfigurationProperties({JwtProperties.class, CorsProperties.class})
 class SecurityConfiguration {
 
+  private static final String ROLE_ADMIN = "ADMIN";
+
   @Bean
   PasswordEncoder passwordEncoder() {
     return new BCryptPasswordEncoder();
@@ -97,14 +99,14 @@ class SecurityConfiguration {
                         "/mock/**")
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/admin/accounts")
-                    .hasRole("ADMIN")
+                    .hasRole(ROLE_ADMIN)
                     .requestMatchers(
                         "/api/v1/admin/accounts/*/block", "/api/v1/admin/accounts/*/unblock")
                     .hasRole("SUPPORT")
                     .requestMatchers("/api/v1/admin/accounts/**")
-                    .hasAnyRole("SUPPORT", "ADMIN")
+                    .hasAnyRole("SUPPORT", ROLE_ADMIN)
                     .requestMatchers("/api/v1/admin/**")
-                    .hasRole("ADMIN")
+                    .hasRole(ROLE_ADMIN)
                     .anyRequest()
                     .authenticated())
         .oauth2ResourceServer(

@@ -61,6 +61,8 @@ class UserAccountEntity {
     return entity;
   }
 
+  record Credentials(String fullName, String email, String phoneNumber, String passwordHash) {}
+
   static UserAccountEntity createCustomer(
       UUID id,
       String fullName,
@@ -72,10 +74,7 @@ class UserAccountEntity {
         id,
         AccountRole.CUSTOMER,
         VerificationLevel.BASIC,
-        fullName,
-        email,
-        phoneNumber,
-        passwordHash,
+        new Credentials(fullName, email, phoneNumber, passwordHash),
         createdAt);
   }
 
@@ -83,16 +82,13 @@ class UserAccountEntity {
       UUID id,
       AccountRole role,
       VerificationLevel verificationLevel,
-      String fullName,
-      String email,
-      String phoneNumber,
-      String passwordHash,
+      Credentials credentials,
       Instant createdAt) {
     UserAccountEntity entity = create(id, role, verificationLevel, createdAt);
-    entity.fullName = fullName;
-    entity.email = email;
-    entity.phoneNumber = phoneNumber;
-    entity.passwordHash = passwordHash;
+    entity.fullName = credentials.fullName();
+    entity.email = credentials.email();
+    entity.phoneNumber = credentials.phoneNumber();
+    entity.passwordHash = credentials.passwordHash();
     return entity;
   }
 

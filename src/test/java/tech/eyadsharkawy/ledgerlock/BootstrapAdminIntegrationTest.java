@@ -43,8 +43,7 @@ class BootstrapAdminIntegrationTest {
             "SELECT id::text FROM users WHERE email = ?",
             String.class,
             "bootstrap-admin@ledgerlock.dev");
-    assertThat(adminId).isNotBlank();
-    assertThat(adminId).isNotEqualTo(SecurityActorProvider.SYSTEM_ACTOR_ID.toString());
+    assertThat(adminId).isNotBlank().isNotEqualTo(SecurityActorProvider.SYSTEM_ACTOR_ID.toString());
 
     String role =
         jdbcTemplate.queryForObject(

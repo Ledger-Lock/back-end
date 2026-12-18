@@ -199,10 +199,8 @@ class AccountsServiceImpl implements AccountsService {
                 id,
                 role,
                 verificationLevel,
-                normalizedName,
-                normalizedEmail,
-                normalizedPhone,
-                passwordHash,
+                new UserAccountEntity.Credentials(
+                    normalizedName, normalizedEmail, normalizedPhone, passwordHash),
                 Instant.now(clock)));
     walletRepository.save(WalletEntity.create(UUID.randomUUID(), id, clock));
     return account;
