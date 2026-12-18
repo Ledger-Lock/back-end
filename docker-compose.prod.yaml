@@ -18,6 +18,7 @@ services:
       TOPUPNET_CALLBACK_URL: ${TOPUPNET_CALLBACK_URL:-http://localhost:8080/api/v1/callbacks/topupnet}
       NETCO_OUTBOX: ${NETCO_OUTBOX:-netco-outbox}
       OPENAPI_SERVER_URL: ${OPENAPI_SERVER_URL:-https://ledger-lock-api.eyadsharkawy.tech}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
 
 networks:
   ledger-lock-net:
