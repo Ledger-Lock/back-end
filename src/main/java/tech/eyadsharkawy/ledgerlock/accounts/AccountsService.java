@@ -3,6 +3,7 @@ package tech.eyadsharkawy.ledgerlock.accounts;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -20,6 +21,25 @@ public interface AccountsService {
   AccountProfile registerCustomer(
       String fullName, String email, String phoneNumber, String rawPassword);
 
+  /**
+   * Provisions a VERIFIED AGENT, SUPPORT, or ADMIN account with credentials, a zero-balance wallet,
+   * and an immutable audit log entry.
+   */
+  AccountDetails provisionAccount(
+      String fullName,
+      String email,
+      String phoneNumber,
+      String rawPassword,
+      AccountRole role,
+      String reason);
+
+  /**
+   * Bootstraps a default VERIFIED ADMIN account on startup if no credentialed ADMIN exists yet.
+   * Returns empty when a credentialed ADMIN is already present.
+   */
+  Optional<AccountProfile> bootstrapAdmin(
+      String fullName, String email, String phoneNumber, String rawPassword);
+
   /** Authenticates an active account by case-insensitive email and raw password. */
   AccountProfile authenticate(String email, String rawPassword);
 
@@ -28,6 +48,9 @@ public interface AccountsService {
 
   /** Returns full non-sensitive account details including profile contact fields. */
   AccountDetails getAccountDetails(UUID userId);
+
+  /** Searches non-sensitive account profiles by optional query string and role. */
+  Page<AccountDetails> searchAccounts(String query, AccountRole role, Pageable pageable);
 
   /** Locks and returns the account row for serialized risk evaluation or commission updates. */
   AccountProfile lockAccount(UUID userId);
@@ -39,7 +62,13 @@ public interface AccountsService {
   List<LedgerEntry> getLedgerHistory(UUID userId);
 
   /** Returns a paginated, optionally filtered ledger history for the specified owner's wallet. */
-  Page<LedgerEntry> getLedgerHistory(UUID userId, LedgerEntryType type, Pageable pageable);
+  default Page<LedgerEntry> getLedgerHistory(UUID userId, LedgerEntryType type, Pageable pageable) {
+    return getLedgerHistory(userId, type, null, pageable);
+  }
+
+  /** Returns a paginated, optionally filtered and searched ledger history for a wallet. */
+  Page<LedgerEntry> getLedgerHistory(
+      UUID userId, LedgerEntryType type, String query, Pageable pageable);
 
   /** Appends a top-up movement to the wallet and records its audit entry. */
   LedgerEntry creditTopUp(UUID userId, BigDecimal amount, String reference, String reason);

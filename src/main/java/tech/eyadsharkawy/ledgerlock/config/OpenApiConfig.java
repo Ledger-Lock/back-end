@@ -3,6 +3,7 @@ package tech.eyadsharkawy.ledgerlock.config;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
 import io.swagger.v3.oas.models.tags.Tag;
@@ -46,6 +47,20 @@ class OpenApiConfig implements WebMvcConfigurer {
         .tags(
             List.of(
                 new Tag()
+                    .name("Authentication")
+                    .description(
+                        "Register new customer accounts and obtain stateless JWT bearer tokens."),
+                new Tag()
+                    .name("Accounts")
+                    .description(
+                        "Inspect authenticated account details and perform support/admin account"
+                            + " lifecycle actions."),
+                new Tag()
+                    .name("Wallet")
+                    .description(
+                        "Query wallet balances, inspect immutable ledger history, and execute"
+                            + " idempotent top-ups."),
+                new Tag()
                     .name("Biller Catalog")
                     .description(
                         "Browse active billers/services and manage biller catalog definitions."),
@@ -66,7 +81,18 @@ class OpenApiConfig implements WebMvcConfigurer {
                 new Tag()
                     .name("Reconciliation")
                     .description(
-                        "Upload nightly biller settlement CSVs and inspect discrepancy reports.")))
+                        "Upload nightly biller settlement CSVs and inspect discrepancy reports."),
+                new Tag()
+                    .name("Runtime Configuration")
+                    .description(
+                        "Manage runtime fee rules, promotion windows, and fraud limits (ADMIN"
+                            + " only)."),
+                new Tag()
+                    .name("Admin Dashboard")
+                    .description(
+                        "Daily financial totals, fees, commissions, and failures per biller"
+                            + " (ADMIN only).")))
+        .addSecurityItem(new SecurityRequirement().addList(BEARER_SCHEME_NAME))
         .components(
             new Components()
                 .addSecuritySchemes(

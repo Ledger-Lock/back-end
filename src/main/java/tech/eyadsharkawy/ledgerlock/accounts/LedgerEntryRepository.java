@@ -6,6 +6,8 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.LedgerEntryType;
 
 interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, UUID> {
@@ -16,6 +18,22 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, UUID> {
 
   Page<LedgerEntryEntity> findByWalletIdAndType(
       UUID walletId, LedgerEntryType type, Pageable pageable);
+
+  @Query(
+      """
+      select entry from LedgerEntryEntity entry
+      where entry.walletId = :walletId
+        and (:type is null or entry.type = :type)
+        and (
+          lower(coalesce(entry.paymentReference, '')) like lower(concat('%', :query, '%'))
+          or lower(coalesce(entry.reason, '')) like lower(concat('%', :query, '%'))
+        )
+      """)
+  Page<LedgerEntryEntity> searchByWalletId(
+      @Param("walletId") UUID walletId,
+      @Param("type") LedgerEntryType type,
+      @Param("query") String query,
+      Pageable pageable);
 
   Optional<LedgerEntryEntity> findByWalletIdAndPaymentReferenceAndType(
       UUID walletId, String paymentReference, LedgerEntryType type);

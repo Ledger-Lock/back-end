@@ -26,6 +26,7 @@ import tech.eyadsharkawy.ledgerlock.catalog.CatalogDtos.ServiceRules;
 import tech.eyadsharkawy.ledgerlock.fees.FeeBreakdown;
 import tech.eyadsharkawy.ledgerlock.fees.FeeCalculator;
 import tech.eyadsharkawy.ledgerlock.fraud.FraudCheckChain;
+import tech.eyadsharkawy.ledgerlock.fraud.FraudPolicyProvider;
 import tech.eyadsharkawy.ledgerlock.fraud.FraudProperties;
 import tech.eyadsharkawy.ledgerlock.fraud.FraudRejection;
 import tech.eyadsharkawy.ledgerlock.fraud.FraudRejectionCode;
@@ -65,7 +66,7 @@ public class PaymentExecutionService {
   private final BillerCatalogService billerCatalogService;
   private final FeeCalculator feeCalculator;
   private final FraudCheckChain fraudCheckChain;
-  private final FraudProperties fraudProperties;
+  private final FraudPolicyProvider fraudPolicyProvider;
   private final SecurityActorProvider actorProvider;
   private final AuditService auditService;
   private final ApplicationEventPublisher eventPublisher;
@@ -79,7 +80,7 @@ public class PaymentExecutionService {
       BillerCatalogService billerCatalogService,
       FeeCalculator feeCalculator,
       FraudCheckChain fraudCheckChain,
-      FraudProperties fraudProperties,
+      FraudPolicyProvider fraudPolicyProvider,
       SecurityActorProvider actorProvider,
       AuditService auditService,
       ApplicationEventPublisher eventPublisher,
@@ -91,7 +92,7 @@ public class PaymentExecutionService {
     this.billerCatalogService = billerCatalogService;
     this.feeCalculator = feeCalculator;
     this.fraudCheckChain = fraudCheckChain;
-    this.fraudProperties = fraudProperties;
+    this.fraudPolicyProvider = fraudPolicyProvider;
     this.actorProvider = actorProvider;
     this.auditService = auditService;
     this.eventPublisher = eventPublisher;
@@ -323,6 +324,7 @@ public class PaymentExecutionService {
             request.billerCode(), request.serviceCategory(), request.billAmount(), agentInitiated);
 
     Instant now = clock.instant();
+    FraudProperties fraudProperties = fraudPolicyProvider.currentPolicy();
     PaymentAccountingDay accountingDay =
         PaymentAccountingDay.containing(now, fraudProperties.accountingZone());
     RiskMetrics riskMetrics =
@@ -359,7 +361,7 @@ public class PaymentExecutionService {
       if (fraudRejection.code() == FraudRejectionCode.VELOCITY_LIMIT_EXCEEDED) {
         accountsService.blockForVelocity(
             request.initiatedByUserId(),
-            now.plus(fraudProperties.velocityBlockDuration()),
+            now.plus(fraudPolicyProvider.currentPolicy().velocityBlockDuration()),
             fraudRejection.message());
       }
       payment.transitionTo(PaymentStatus.REJECTED, fraudRejection.message());

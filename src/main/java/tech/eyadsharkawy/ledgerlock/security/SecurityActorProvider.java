@@ -35,6 +35,16 @@ public class SecurityActorProvider {
     }
   }
 
+  /** Returns true when the current authenticated actor holds the specified LedgerLock role. */
+  public boolean hasRole(String role) {
+    Objects.requireNonNull(role, "role must not be null");
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+    return authentication != null
+        && authentication.isAuthenticated()
+        && authentication.getAuthorities().stream()
+            .anyMatch(authority -> authority.getAuthority().equals(ROLE_PREFIX + role));
+  }
+
   /** Ensures the current authenticated actor has the specified LedgerLock role. */
   public void requireRole(String role) {
     Objects.requireNonNull(role, "role must not be null");

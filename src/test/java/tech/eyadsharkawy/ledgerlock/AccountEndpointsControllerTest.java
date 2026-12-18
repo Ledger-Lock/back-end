@@ -350,6 +350,211 @@ class AccountEndpointsControllerTest {
         .andExpect(jsonPath("$.error").isNotEmpty());
   }
 
+  @Test
+  void provisionAccountEndpointEnforcesAdminOnlyRoleValidationDuplicatesAuditAndLogin()
+      throws Exception {
+    UUID customerId = UUID.randomUUID();
+    UUID agentId = UUID.randomUUID();
+    UUID supportId = UUID.randomUUID();
+    UUID adminId = UUID.randomUUID();
+    registerAsSystem(customerId, AccountRole.CUSTOMER);
+    registerAsSystem(agentId, AccountRole.AGENT);
+    registerAsSystem(supportId, AccountRole.SUPPORT);
+    registerAsSystem(adminId, AccountRole.ADMIN);
+
+    String customerToken = testAuth.bearer(customerId, "CUSTOMER");
+    String agentToken = testAuth.bearer(agentId, "AGENT");
+    String supportToken = testAuth.bearer(supportId, "SUPPORT");
+    String adminToken = testAuth.bearer(adminId, "ADMIN");
+
+    String validPayload =
+        """
+        {
+          "fullName": "Provisioned Agent",
+          "email": "prov-agent-%s@example.com",
+          "phoneNumber": "+2010%08d",
+          "password": "StrongPass!2026",
+          "role": "AGENT",
+          "reason": "Regional onboarding"
+        }
+        """
+            .formatted(
+                UUID.randomUUID(),
+                Math.abs(UUID.randomUUID().getMostSignificantBits() % 100000000L));
+
+    // Unauthenticated -> 401
+    mvc.perform(
+            post("/api/v1/admin/accounts")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(validPayload))
+        .andExpect(status().isUnauthorized());
+
+    // CUSTOMER, AGENT, SUPPORT -> 403
+    for (String token : List.of(customerToken, agentToken, supportToken)) {
+      mvc.perform(
+              post("/api/v1/admin/accounts")
+                  .header("Authorization", token)
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(validPayload))
+          .andExpect(status().isForbidden())
+          .andExpect(jsonPath("$.error").isNotEmpty());
+    }
+
+    // Filter-chain RBAC must reject SUPPORT with 403 even on blank payload (not 400)
+    mvc.perform(
+            post("/api/v1/admin/accounts")
+                .header("Authorization", supportToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"   \"}"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.error").isNotEmpty());
+
+    // ADMIN provisions AGENT, SUPPORT, ADMIN -> 201 + VERIFIED + wallet + audit + login works
+    for (AccountRole role : List.of(AccountRole.AGENT, AccountRole.SUPPORT, AccountRole.ADMIN)) {
+      String email = "prov-" + role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com";
+      String phone =
+          "+2011"
+              + String.format(
+                  "%08d", Math.abs(UUID.randomUUID().getMostSignificantBits() % 100000000L));
+      MvcResult createdResult =
+          mvc.perform(
+                  post("/api/v1/admin/accounts")
+                      .header("Authorization", adminToken)
+                      .contentType(MediaType.APPLICATION_JSON)
+                      .content(
+                          """
+                          {
+                            "fullName": "Staff %s",
+                            "email": "%s",
+                            "phoneNumber": "%s",
+                            "password": "StrongPass!2026",
+                            "role": "%s",
+                            "reason": "Provisioned %s"
+                          }
+                          """
+                              .formatted(role.name(), email, phone, role.name(), role.name())))
+              .andExpect(status().isCreated())
+              .andExpect(jsonPath("$.id").isNotEmpty())
+              .andExpect(jsonPath("$.role").value(role.name()))
+              .andExpect(jsonPath("$.verificationLevel").value("VERIFIED"))
+              .andExpect(jsonPath("$.active").value(true))
+              .andExpect(jsonPath("$.email").value(email))
+              .andExpect(jsonPath("$.phoneNumber").value(phone))
+              .andExpect(jsonPath("$.password").doesNotExist())
+              .andExpect(jsonPath("$.passwordHash").doesNotExist())
+              .andReturn();
+
+      assertThat(createdResult.getResponse().getContentAsString())
+          .doesNotContain("StrongPass!2026");
+
+      String createdId =
+          jdbcTemplate.queryForObject(
+              "SELECT id::text FROM users WHERE email = ?", String.class, email);
+      assertThat(createdId).isNotBlank();
+
+      BigDecimal walletBalance =
+          jdbcTemplate.queryForObject(
+              "SELECT available_balance FROM wallets WHERE user_id = ?::uuid",
+              BigDecimal.class,
+              createdId);
+      assertThat(walletBalance).isEqualByComparingTo("0.00");
+
+      Integer auditCount =
+          jdbcTemplate.queryForObject(
+              "SELECT COUNT(*) FROM audit_logs WHERE entity_id = ? AND actor_id = ? AND action ="
+                  + " 'ACCOUNT_PROVISIONED' AND reason = ?",
+              Integer.class,
+              createdId,
+              adminId,
+              "Provisioned " + role.name());
+      assertThat(auditCount).isEqualTo(1);
+
+      mvc.perform(
+              post("/api/v1/auth/login")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(
+                      """
+                      {
+                        "email": "%s",
+                        "password": "StrongPass!2026"
+                      }
+                      """
+                          .formatted(email)))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.accessToken").isNotEmpty())
+          .andExpect(jsonPath("$.tokenType").value("Bearer"));
+    }
+
+    // ADMIN attempting CUSTOMER -> 400
+    mvc.perform(
+            post("/api/v1/admin/accounts")
+                .header("Authorization", adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "fullName": "Bad Customer",
+                      "email": "bad-cust-%s@example.com",
+                      "phoneNumber": "+2012%08d",
+                      "password": "StrongPass!2026",
+                      "role": "CUSTOMER",
+                      "reason": "Should fail"
+                    }
+                    """
+                        .formatted(
+                            UUID.randomUUID(),
+                            Math.abs(UUID.randomUUID().getMostSignificantBits() % 100000000L))))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").isNotEmpty());
+
+    // Duplicate email -> 409
+    String dupEmail = "dup-prov-" + UUID.randomUUID() + "@example.com";
+    String firstPhone =
+        "+2015"
+            + String.format(
+                "%08d", Math.abs(UUID.randomUUID().getMostSignificantBits() % 100000000L));
+    String secondPhone =
+        "+2015"
+            + String.format(
+                "%08d", Math.abs(UUID.randomUUID().getMostSignificantBits() % 100000000L));
+    mvc.perform(
+            post("/api/v1/admin/accounts")
+                .header("Authorization", adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "fullName": "First User",
+                      "email": "%s",
+                      "phoneNumber": "%s",
+                      "password": "StrongPass!2026",
+                      "role": "SUPPORT",
+                      "reason": "Initial provision"
+                    }
+                    """
+                        .formatted(dupEmail, firstPhone)))
+        .andExpect(status().isCreated());
+
+    mvc.perform(
+            post("/api/v1/admin/accounts")
+                .header("Authorization", adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "fullName": "Second User",
+                      "email": "%s",
+                      "phoneNumber": "%s",
+                      "password": "StrongPass!2026",
+                      "role": "SUPPORT",
+                      "reason": "Duplicate email"
+                    }
+                    """
+                        .formatted(dupEmail, secondPhone)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.error").value("Email already registered"));
+  }
+
   private void registerAsSystem(UUID userId, AccountRole role) {
     SecurityContext previous = SecurityContextHolder.getContext();
     SecurityContext context = SecurityContextHolder.createEmptyContext();

@@ -2,6 +2,7 @@ package tech.eyadsharkawy.ledgerlock.fees;
 
 import java.time.Clock;
 import java.util.List;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -11,6 +12,7 @@ import org.springframework.context.annotation.Configuration;
 class FeeConfiguration {
 
   @Bean
+  @ConditionalOnMissingBean(PromotionService.class)
   PromotionService promotionService(FeeProperties properties) {
     List<Promotion> promotions =
         properties.promotions().stream()
@@ -20,18 +22,15 @@ class FeeConfiguration {
   }
 
   @Bean
+  @ConditionalOnMissingBean(FeePolicyProvider.class)
+  FeePolicyProvider feePolicyProvider(FeeProperties properties) {
+    FeeConfigDtos.FeePolicy policy = FeeConfigDtos.FeePolicy.fromProperties(properties);
+    return () -> policy;
+  }
+
+  @Bean
   FeeCalculator feeCalculator(
-      FeeProperties properties, PromotionService promotionService, Clock clock) {
-    FeeProperties.Mobile mobile = properties.mobile();
-    FeeProperties.Internet internet = properties.internet();
-    return new FeeCalculator(
-        List.of(
-            new FixedFeeStrategy(properties.fixedFee()),
-            new PercentageWithMinimumFeeStrategy(mobile.percentageRate(), mobile.minimumFee()),
-            new TieredInternetFeeStrategy(
-                internet.tierThreshold(), internet.lowTierFee(), internet.highTierFee())),
-        promotionService,
-        properties.agentCommissionRate(),
-        clock);
+      FeePolicyProvider policyProvider, PromotionService promotionService, Clock clock) {
+    return new FeeCalculator(policyProvider, promotionService, clock);
   }
 }
