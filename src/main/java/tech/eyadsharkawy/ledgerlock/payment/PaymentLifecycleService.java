@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -111,6 +112,58 @@ public class PaymentLifecycleService {
           return saved;
         });
   }
+
+  @Transactional
+  Payment persistNewPayment(Payment payment, PaymentRequest request, UUID serviceId) {
+    return withPaymentReferenceMdc(
+        payment.paymentReference(),
+        () -> {
+          PaymentEntity entity = PaymentEntity.from(payment, clock);
+          entity.assignExecutionMetadata(
+              request.payerUserId(),
+              request.initiatedByUserId(),
+              serviceId,
+              request.customerIdentifier());
+          Payment saved = paymentRepository.save(entity).toDomain(clock);
+          log.info("Created payment {} in status {}", saved.paymentReference(), saved.status());
+          return saved;
+        });
+  }
+
+  @Transactional
+  LockedCompletionOutcome completePayment(
+      UUID paymentId,
+      String billerTransactionId,
+      String reason,
+      Predicate<Payment> isAlreadyCompleted,
+      Consumer<Payment> authorizationCheck) {
+    PaymentEntity entity = requireEntityForUpdate(paymentId);
+    Payment current = entity.toDomain(clock);
+    authorizationCheck.accept(current);
+    if (isAlreadyCompleted.test(current)) {
+      return new LockedCompletionOutcome(current, true);
+    }
+    Payment saved =
+        withPaymentReferenceMdc(
+            entity.paymentReference(),
+            () -> {
+              if (billerTransactionId != null && !billerTransactionId.isBlank()) {
+                current.assignBillerTransactionId(billerTransactionId);
+              }
+              current.transitionTo(PaymentStatus.COMPLETED, reason);
+              entity.updateFrom(current, clock);
+              Payment updated = paymentRepository.save(entity).toDomain(clock);
+              log.info(
+                  "Transitioned payment {} to {} (retryCount={})",
+                  updated.paymentReference(),
+                  updated.status(),
+                  updated.retryCount());
+              return updated;
+            });
+    return new LockedCompletionOutcome(saved, false);
+  }
+
+  record LockedCompletionOutcome(Payment payment, boolean alreadyCompleted) {}
 
   /**
    * Locks an idempotency key and returns its stored payment when one exists. The lock remains held

@@ -5,16 +5,20 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.annotations.Immutable;
+import org.springframework.data.domain.Persistable;
 import tech.eyadsharkawy.ledgerlock.fees.ServiceCategory;
 
 @Entity
 @Immutable
 @Table(name = "payment_intents")
-class PaymentIntentEntity {
+class PaymentIntentEntity implements Persistable<UUID> {
 
   @Id
   @Column(name = "payment_id")
@@ -39,6 +43,8 @@ class PaymentIntentEntity {
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
 
+  @Transient private boolean isNew = false;
+
   protected PaymentIntentEntity() {}
 
   static PaymentIntentEntity create(PaymentRequest request, UUID paymentId, Instant now) {
@@ -50,7 +56,24 @@ class PaymentIntentEntity {
     entity.serviceCategory = request.serviceCategory();
     entity.customerIdentifier = request.customerIdentifier();
     entity.createdAt = now;
+    entity.isNew = true;
     return entity;
+  }
+
+  @Override
+  public UUID getId() {
+    return paymentId;
+  }
+
+  @Override
+  public boolean isNew() {
+    return isNew;
+  }
+
+  @PostLoad
+  @PostPersist
+  void markNotNew() {
+    this.isNew = false;
   }
 
   UUID paymentId() {

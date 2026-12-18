@@ -107,7 +107,7 @@ jobs:
               TOTAL_REQS=$(jq -r '.metrics.http_reqs.values.count // .metrics.http_reqs.count // "N/A"' perf-results/k6-summary.json)
               RPS=$(jq -r '.metrics.http_reqs.values.rate // .metrics.http_reqs.rate // "N/A"' perf-results/k6-summary.json)
               P95=$(jq -r '.metrics.http_req_duration.values["p(95)"] // .metrics.http_req_duration["p(95)"] // "N/A"' perf-results/k6-summary.json)
-              FAIL_RATE=$(jq -r '.metrics.http_req_failed.values.rate // .metrics.http_req_failed.rate // "N/A"' perf-results/k6-summary.json)
+              FAIL_RATE=$(jq -r '(.metrics.http_req_failed.values.rate // .metrics.http_req_failed.values.value // .metrics.http_req_failed.rate // .metrics.http_req_failed.value) // "N/A"' perf-results/k6-summary.json)
               echo "| Metric | Value |"
               echo "|:-------|:------|"
               echo "| Total HTTP Requests | $TOTAL_REQS |"
@@ -128,7 +128,7 @@ jobs:
 
       - name: Upload k6 summary artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: k6-load-test-summary
           path: perf-results/k6-summary.json

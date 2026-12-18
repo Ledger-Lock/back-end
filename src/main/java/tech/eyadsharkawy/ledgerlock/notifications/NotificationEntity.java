@@ -5,15 +5,19 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import org.springframework.data.domain.Persistable;
 import tech.eyadsharkawy.ledgerlock.notifications.NotificationDtos.NotificationView;
 
 @Entity
 @Table(name = "notifications")
-class NotificationEntity {
+class NotificationEntity implements Persistable<UUID> {
 
   private static final int ERROR_MAX_LENGTH = 500;
   private static final int PAYLOAD_MAX_LENGTH = 1000;
@@ -55,6 +59,8 @@ class NotificationEntity {
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
 
+  @Transient private boolean isNew = false;
+
   protected NotificationEntity() {}
 
   static NotificationEntity create(
@@ -76,7 +82,24 @@ class NotificationEntity {
     Instant ts = now.truncatedTo(ChronoUnit.MICROS);
     entity.createdAt = ts;
     entity.updatedAt = ts;
+    entity.isNew = true;
     return entity;
+  }
+
+  @Override
+  public UUID getId() {
+    return id;
+  }
+
+  @Override
+  public boolean isNew() {
+    return isNew;
+  }
+
+  @PostLoad
+  @PostPersist
+  void markNotNew() {
+    this.isNew = false;
   }
 
   UUID id() {

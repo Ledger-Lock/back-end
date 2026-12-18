@@ -2,6 +2,7 @@ package tech.eyadsharkawy.ledgerlock.payment;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
@@ -17,6 +18,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tech.eyadsharkawy.ledgerlock.accounts.AccountProfile;
 import tech.eyadsharkawy.ledgerlock.accounts.AccountRole;
 import tech.eyadsharkawy.ledgerlock.accounts.AccountsService;
+import tech.eyadsharkawy.ledgerlock.accounts.domain.LedgerEntry;
 import tech.eyadsharkawy.ledgerlock.audit.AuditService;
 import tech.eyadsharkawy.ledgerlock.catalog.BillerCatalogService;
 import tech.eyadsharkawy.ledgerlock.catalog.BillerValidationException;
@@ -29,9 +31,13 @@ import tech.eyadsharkawy.ledgerlock.fraud.FraudRejection;
 import tech.eyadsharkawy.ledgerlock.fraud.FraudRejectionCode;
 import tech.eyadsharkawy.ledgerlock.fraud.PaymentRiskContext;
 import tech.eyadsharkawy.ledgerlock.fraud.ServiceAmountBounds;
+import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.PaymentView;
+import tech.eyadsharkawy.ledgerlock.payment.PaymentLifecycleService.LockedCompletionOutcome;
+import tech.eyadsharkawy.ledgerlock.payment.PaymentRiskDataRepository.RiskMetrics;
 import tech.eyadsharkawy.ledgerlock.payment.domain.IdempotencyKeyConflictException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.InvalidPaymentTransitionException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.Payment;
+import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentAmounts;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStateTransition;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
 import tech.eyadsharkawy.ledgerlock.security.SecurityActorProvider;
@@ -102,19 +108,7 @@ public class PaymentExecutionService {
     return withMdc(
         request.paymentReference(),
         request.billerCode(),
-        () -> {
-          PaymentExecutionResult started = startPaymentInTransaction(request);
-          Payment payment = started.payment();
-          if (started.duplicate() || payment.status() != PaymentStatus.FUNDS_HELD) {
-            return started;
-          }
-          Payment dispatched =
-              paymentLifecycleService.transitionPayment(
-                  payment.id(),
-                  PaymentStatus.SENT_TO_BILLER,
-                  "Payment request dispatched to biller");
-          return new PaymentExecutionResult(dispatched, false, Optional.empty());
-        });
+        () -> startPaymentInTransaction(request, true));
   }
 
   /**
@@ -125,7 +119,9 @@ public class PaymentExecutionService {
   public PaymentExecutionResult startPayment(PaymentRequest request) {
     Objects.requireNonNull(request, "request must not be null");
     return withMdc(
-        request.paymentReference(), request.billerCode(), () -> startPaymentInTransaction(request));
+        request.paymentReference(),
+        request.billerCode(),
+        () -> startPaymentInTransaction(request, false));
   }
 
   /** Advances a held payment once the biller adapter has dispatched the request. */
@@ -171,21 +167,48 @@ public class PaymentExecutionService {
     return completeLocked(paymentId, reason, billerTransactionId);
   }
 
+  @Transactional
+  PaymentView completeAndBuildView(UUID paymentId, String reason, String billerTransactionId) {
+    PaymentIntentEntity intent = requireIntent(paymentId);
+    PaymentExecutionResult execution =
+        completeLockedWithIntent(paymentId, intent, reason, billerTransactionId);
+    Payment payment = execution.payment();
+    List<LedgerEntry> entries =
+        accountsService.getEntriesForPaymentReference(payment.paymentReference());
+    return PaymentQueryServiceImpl.toPaymentView(payment, intent, entries);
+  }
+
   private PaymentExecutionResult completeLocked(
       UUID paymentId, String reason, String billerTransactionId) {
-    Payment payment = paymentLifecycleService.getPaymentForUpdate(paymentId);
     PaymentIntentEntity intent = requireIntent(paymentId);
-    actorProvider.requireActorOrRole(intent.initiatedByUserId(), ROLE_ADMIN, ROLE_SUPPORT);
+    return completeLockedWithIntent(paymentId, intent, reason, billerTransactionId);
+  }
+
+  private PaymentExecutionResult completeLockedWithIntent(
+      UUID paymentId, PaymentIntentEntity intent, String reason, String billerTransactionId) {
+    LockedCompletionOutcome outcome =
+        paymentLifecycleService.completePayment(
+            paymentId,
+            billerTransactionId,
+            reason,
+            p ->
+                p.status() == PaymentStatus.COMPLETED
+                    || p.status() == PaymentStatus.REFUND_REQUESTED,
+            _ ->
+                actorProvider.requireActorOrRole(
+                    intent.initiatedByUserId(), ROLE_ADMIN, ROLE_SUPPORT));
+    Payment payment = outcome.payment();
+    if (outcome.alreadyCompleted()) {
+      return result(payment, true, null);
+    }
     return withMdc(
         payment.paymentReference(),
         intent.billerCode(),
         () -> {
-          Payment updated =
-              billerTransactionId != null && !billerTransactionId.isBlank()
-                  ? paymentLifecycleService.recordBillerTransactionId(
-                      paymentId, billerTransactionId)
-                  : payment;
-          return completeInTransaction(updated, intent, reason);
+          postCompletionMovements(payment, intent);
+          publishAfterCommit(
+              new PaymentCompletedEvent(payment.paymentReference(), intent.payerUserId()));
+          return result(payment, false, null);
         });
   }
 
@@ -275,7 +298,8 @@ public class PaymentExecutionService {
         () -> refundInTransaction(payment, intent, reason));
   }
 
-  private PaymentExecutionResult startPaymentInTransaction(PaymentRequest request) {
+  private PaymentExecutionResult startPaymentInTransaction(
+      PaymentRequest request, boolean markSentToBiller) {
     UUID actorId = actorProvider.requireActorId();
     if (!actorId.equals(request.initiatedByUserId())) {
       throw new AccessDeniedException("Initiator must match the authenticated actor");
@@ -301,16 +325,19 @@ public class PaymentExecutionService {
     Instant now = clock.instant();
     PaymentAccountingDay accountingDay =
         PaymentAccountingDay.containing(now, fraudProperties.accountingZone());
+    RiskMetrics riskMetrics =
+        riskDataRepository.fetchRiskMetrics(
+            request.payerUserId(),
+            request.initiatedByUserId(),
+            accountingDay.startInclusive(),
+            accountingDay.endExclusive(),
+            now.minus(fraudProperties.velocityWindow()));
     PaymentRiskContext context =
         new PaymentRiskContext(
             request.payerUserId(),
             fee.billAmount(),
-            riskDataRepository.dailyPrincipalTotal(
-                request.payerUserId(),
-                accountingDay.startInclusive(),
-                accountingDay.endExclusive()),
-            riskDataRepository.recentAttemptCount(
-                request.initiatedByUserId(), now.minus(fraudProperties.velocityWindow())),
+            riskMetrics.dailyPrincipalTotal(),
+            riskMetrics.recentAttemptCount(),
             payer.verificationLevel(),
             payer.active() && initiator.active(),
             payer.manuallyBlocked() || initiator.manuallyBlocked(),
@@ -318,12 +345,13 @@ public class PaymentExecutionService {
             now,
             new ServiceAmountBounds(serviceRules.minAmount(), serviceRules.maxAmount()));
 
-    Payment payment = paymentLifecycleService.createPayment(request, serviceRules.serviceId(), fee);
-    Optional<PaymentIntentEntity> savedIntent = intentRepository.findByPaymentId(payment.id());
-    if (savedIntent.isPresent()) {
-      return replayExisting(request, payment, savedIntent.get());
-    }
-    intentRepository.save(PaymentIntentEntity.create(request, payment.id(), now));
+    Payment payment =
+        new Payment(
+            UUID.randomUUID(),
+            request.paymentReference(),
+            request.idempotencyKey(),
+            new PaymentAmounts(fee.billAmount(), fee.serviceFee(), fee.agentCommission()),
+            clock);
 
     Optional<FraudRejection> rejection = fraudCheckChain.evaluate(context);
     if (rejection.isPresent()) {
@@ -334,10 +362,11 @@ public class PaymentExecutionService {
             now.plus(fraudProperties.velocityBlockDuration()),
             fraudRejection.message());
       }
-      Payment rejected =
-          paymentLifecycleService.transitionPayment(
-              payment.id(), PaymentStatus.REJECTED, fraudRejection.message());
-      return result(rejected, false, fraudRejection);
+      payment.transitionTo(PaymentStatus.REJECTED, fraudRejection.message());
+      return result(
+          persistWithIntent(payment, request, serviceRules.serviceId(), now),
+          false,
+          fraudRejection);
     }
 
     if (!accountsService.tryPlaceHold(
@@ -348,29 +377,25 @@ public class PaymentExecutionService {
       FraudRejection insufficientFunds =
           new FraudRejection(
               FraudRejectionCode.INSUFFICIENT_FUNDS, "Wallet has insufficient available funds");
-      Payment rejected =
-          paymentLifecycleService.transitionPayment(
-              payment.id(), PaymentStatus.REJECTED, insufficientFunds.message());
-      return result(rejected, false, insufficientFunds);
+      payment.transitionTo(PaymentStatus.REJECTED, insufficientFunds.message());
+      return result(
+          persistWithIntent(payment, request, serviceRules.serviceId(), now),
+          false,
+          insufficientFunds);
     }
 
-    Payment held =
-        paymentLifecycleService.transitionPayment(
-            payment.id(), PaymentStatus.FUNDS_HELD, "Funds held before biller request");
-    return result(held, false, null);
+    payment.transitionTo(PaymentStatus.FUNDS_HELD, "Funds held before biller request");
+    if (markSentToBiller) {
+      payment.transitionTo(PaymentStatus.SENT_TO_BILLER, "Payment request dispatched to biller");
+    }
+    return result(persistWithIntent(payment, request, serviceRules.serviceId(), now), false, null);
   }
 
-  private PaymentExecutionResult completeInTransaction(
-      Payment payment, PaymentIntentEntity intent, String reason) {
-    if (payment.status() == PaymentStatus.COMPLETED
-        || payment.status() == PaymentStatus.REFUND_REQUESTED) {
-      return result(payment, true, null);
-    }
-    Payment completed =
-        paymentLifecycleService.transitionPayment(payment.id(), PaymentStatus.COMPLETED, reason);
-    postCompletionMovements(payment, intent);
-    publishAfterCommit(new PaymentCompletedEvent(payment.paymentReference(), intent.payerUserId()));
-    return result(completed, false, null);
+  private Payment persistWithIntent(
+      Payment payment, PaymentRequest request, UUID serviceId, Instant now) {
+    Payment persisted = paymentLifecycleService.persistNewPayment(payment, request, serviceId);
+    intentRepository.save(PaymentIntentEntity.create(request, persisted.id(), now));
+    return persisted;
   }
 
   private void postCompletionMovements(Payment payment, PaymentIntentEntity intent) {

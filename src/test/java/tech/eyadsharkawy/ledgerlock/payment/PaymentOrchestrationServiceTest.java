@@ -120,12 +120,7 @@ class PaymentOrchestrationServiceTest {
     when(integrationService.pay(any(BillerPaymentRequest.class)))
         .thenReturn(BillerPaymentResult.confirmed("LL-OK", "ELC-TX-99"));
 
-    Payment completed = heldPayment("LL-OK");
-    completed.transitionTo(PaymentStatus.SENT_TO_BILLER, "Dispatched");
-    completed.transitionTo(PaymentStatus.COMPLETED, "Biller confirmed payment");
-    when(executionService.complete(sent.id(), "Biller confirmed payment", "ELC-TX-99"))
-        .thenReturn(new PaymentExecutionResult(completed, false, Optional.empty()));
-    when(queryService.getPaymentView("LL-OK"))
+    when(executionService.completeAndBuildView(sent.id(), "Biller confirmed payment", "ELC-TX-99"))
         .thenReturn(viewFor("LL-OK", PaymentStatus.COMPLETED, "ELC-TX-99"));
 
     PaymentView view =
@@ -141,7 +136,8 @@ class PaymentOrchestrationServiceTest {
                 "LL-OK"),
             null);
 
-    verify(executionService).complete(sent.id(), "Biller confirmed payment", "ELC-TX-99");
+    verify(executionService)
+        .completeAndBuildView(sent.id(), "Biller confirmed payment", "ELC-TX-99");
     assertEquals(PaymentStatus.COMPLETED, view.status());
     assertEquals("ELC-TX-99", view.billerTransactionId());
     assertFalse(view.duplicate());
