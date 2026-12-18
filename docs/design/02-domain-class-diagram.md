@@ -5,17 +5,16 @@ classDiagram
     direction TB
 
     %% ================= ACCOUNTS & LEDGER =================
-    class User {
+    class UserAccountEntity {
         +UUID id
         +String email
         +String phoneNumber
         +String passwordHash
-        +Role role
+        +AccountRole role
         +VerificationLevel verificationLevel
+        +boolean active
         +boolean manuallyBlocked
         +Instant velocityBlockedUntil
-        +isBlocked(Instant now) boolean
-        +getDailyLimit() BigDecimal
     }
 
     class Wallet {
@@ -43,7 +42,7 @@ classDiagram
     }
 
     %% ================= CATALOG =================
-    class Biller {
+    class BillerEntity {
         +UUID id
         +String code
         +String name
@@ -51,15 +50,23 @@ classDiagram
         +boolean active
     }
 
-    class BillerService {
+    class BillerServiceEntity {
         +UUID id
         +UUID billerId
         +String serviceCode
         +ServiceCategory category
         +BigDecimal minAmount
         +BigDecimal maxAmount
-        +String inputSchemaJson
         +boolean active
+    }
+
+    class BillerInputFieldEntity {
+        +UUID id
+        +UUID serviceId
+        +String name
+        +String label
+        +String pattern
+        +boolean required
     }
 
     %% ================= PAYMENT & STATE MACHINE =================
@@ -97,7 +104,7 @@ classDiagram
         +canTransitionTo(PaymentStatus target) boolean
     }
 
-    class PaymentStateHistory {
+    class PaymentStateHistoryEntity {
         +UUID id
         +UUID paymentId
         +PaymentStatus fromStatus
@@ -109,34 +116,34 @@ classDiagram
     %% ================= FRAUD (CHAIN OF RESPONSIBILITY) =================
     class FraudCheckChain {
         -List~FraudRule~ rules
-        +evaluate(PaymentContext ctx) void
+        +evaluate(PaymentRiskContext ctx) void
     }
 
     class FraudRule {
         <<interface>>
-        +validate(PaymentContext ctx) void
+        +validate(PaymentRiskContext ctx) void
     }
 
     class AccountStatusRule {
-        +validate(PaymentContext ctx) void
+        +validate(PaymentRiskContext ctx) void
     }
 
     class VelocityAbuseRule {
         -int maxAttemptsPerMinute
         -Duration blockDuration
-        +validate(PaymentContext ctx) void
+        +validate(PaymentRiskContext ctx) void
     }
 
     class SingleTransactionLimitRule {
         -BigDecimal minSingleAmount
         -BigDecimal maxSingleAmount
-        +validate(PaymentContext ctx) void
+        +validate(PaymentRiskContext ctx) void
     }
 
-    class DailyLimitRule {
+    class DailyPaymentLimitRule {
         -BigDecimal basicDailyLimit
         -BigDecimal verifiedDailyLimit
-        +validate(PaymentContext ctx) void
+        +validate(PaymentRiskContext ctx) void
     }
 
     %% ================= FEES (STRATEGY) =================
@@ -200,54 +207,49 @@ classDiagram
     }
 
     %% ================= INTEGRATION (ADAPTER) =================
-    class BillerAdapterRegistry {
+    class BillerAdapterFactory {
         -Map~String, BillerAdapter~ adapters
-        +getAdapter(String billerCode) BillerAdapter
+        +forBiller(String billerCode) BillerAdapter
     }
 
     class BillerAdapter {
         <<interface>>
-        +getBillerCode() String
-        +inquire(InquiryRequest req) InquiryResponse
-        +pay(BillerPaymentRequest req) BillerPaymentResponse
-        +checkStatus(String paymentReference) BillerPaymentResponse
+        +billerCode() String
+        +inquire(InquiryRequest req) InquiryResult
+        +pay(BillerPaymentRequest req) BillerPaymentResult
+        +queryPayment(String reference) BillerPaymentResult
     }
 
-    class ElectroCoRestAdapter {
-        -RestClient restClient
-        +getBillerCode() String
-        +inquire(InquiryRequest req) InquiryResponse
-        +pay(BillerPaymentRequest req) BillerPaymentResponse
-        +checkStatus(String paymentReference) BillerPaymentResponse
+    class ElectroCoAdapter {
+        +billerCode() String
+        +inquire(InquiryRequest req) InquiryResult
+        +pay(BillerPaymentRequest req) BillerPaymentResult
+        +queryPayment(String reference) BillerPaymentResult
     }
 
-    class AquaCoSoapAdapter {
-        -WebServiceTemplate soapClient
-        +getBillerCode() String
-        +inquire(InquiryRequest req) InquiryResponse
-        +pay(BillerPaymentRequest req) BillerPaymentResponse
-        +checkStatus(String paymentReference) BillerPaymentResponse
+    class AquaCoAdapter {
+        +billerCode() String
+        +inquire(InquiryRequest req) InquiryResult
+        +pay(BillerPaymentRequest req) BillerPaymentResult
+        +queryPayment(String reference) BillerPaymentResult
     }
 
-    class TopUpNetAsyncAdapter {
-        -RestClient restClient
-        -String callbackUrl
-        +getBillerCode() String
-        +inquire(InquiryRequest req) InquiryResponse
-        +pay(BillerPaymentRequest req) BillerPaymentResponse
-        +checkStatus(String paymentReference) BillerPaymentResponse
+    class TopUpNetAdapter {
+        +billerCode() String
+        +inquire(InquiryRequest req) InquiryResult
+        +pay(BillerPaymentRequest req) BillerPaymentResult
+        +queryPayment(String reference) BillerPaymentResult
     }
 
-    class NetCoRestAdapter {
-        -RestClient restClient
-        +getBillerCode() String
-        +inquire(InquiryRequest req) InquiryResponse
-        +pay(BillerPaymentRequest req) BillerPaymentResponse
-        +checkStatus(String paymentReference) BillerPaymentResponse
+    class NetCoAdapter {
+        +billerCode() String
+        +inquire(InquiryRequest req) InquiryResult
+        +pay(BillerPaymentRequest req) BillerPaymentResult
+        +queryPayment(String reference) BillerPaymentResult
     }
 
     %% ================= AUDIT, NOTIFICATIONS & RECONCILIATION =================
-    class AuditLog {
+    class AuditLogEntity {
         +UUID id
         +UUID actorId
         +String action
@@ -257,44 +259,48 @@ classDiagram
         +Instant createdAt
     }
 
-    class Notification {
+    class NotificationEntity {
         +UUID id
         +UUID userId
         +String paymentReference
+        +String eventType
         +NotificationChannel channel
         +NotificationStatus status
         +int attemptCount
         +markSent() void
-        +recordFailure(int maxRetries) void
+        +recordFailure(...) void
     }
 
-    class ReconciliationReport {
+    class ReconciliationReportEntity {
         +UUID id
         +UUID billerId
+        +String billerCode
         +LocalDate settlementDate
+        +int totalBillerRecords
         +int matchedCount
         +int discrepancyCount
-        +String discrepanciesJson
+        +List~ReconciliationDiscrepancy~ discrepancies
         +Instant createdAt
     }
 
     %% Relationships
-    User "1" --> "1" Wallet : owns
+    UserAccountEntity "1" --> "1" Wallet : owns
     Wallet "1" --> "*" LedgerEntry : appends
-    User "1" --> "*" Payment : initiates
-    Biller "1" --> "*" BillerService : offers
-    BillerService "1" --> "*" Payment : paid under
+    UserAccountEntity "1" --> "*" Payment : initiates
+    BillerEntity "1" --> "*" BillerServiceEntity : offers
+    BillerServiceEntity "1" --> "*" BillerInputFieldEntity : requires
+    BillerServiceEntity "1" --> "*" Payment : paid under
     Payment "1" --> "1" PaymentStatus : current
-    Payment "1" --> "*" PaymentStateHistory : records
-    Payment "1" --> "*" Notification : triggers
-    User "1" --> "*" AuditLog : performs
-    Biller "1" --> "*" ReconciliationReport : reconciled in
+    Payment "1" --> "*" PaymentStateHistoryEntity : records
+    Payment "1" --> "*" NotificationEntity : triggers
+    UserAccountEntity "1" --> "*" AuditLogEntity : performs
+    BillerEntity "1" --> "*" ReconciliationReportEntity : reconciled in
 
     FraudCheckChain o--> "*" FraudRule
     FraudRule <|.. AccountStatusRule
     FraudRule <|.. VelocityAbuseRule
     FraudRule <|.. SingleTransactionLimitRule
-    FraudRule <|.. DailyLimitRule
+    FraudRule <|.. DailyPaymentLimitRule
 
     FeeCalculator o--> "*" FeeStrategy
     FeeStrategy <|.. FixedFeeStrategy
@@ -305,8 +311,9 @@ classDiagram
     ConfiguredPromotionService o--> "*" Promotion
     FeeCalculator ..> FeeBreakdown
 
-    BillerAdapterRegistry o--> "*" BillerAdapter
-    BillerAdapter <|.. ElectroCoRestAdapter
-    BillerAdapter <|.. AquaCoSoapAdapter
-    BillerAdapter <|.. TopUpNetAsyncAdapter
-    BillerAdapter <|.. NetCoRestAdapter
+    BillerAdapterFactory o--> "*" BillerAdapter
+    BillerAdapter <|.. ElectroCoAdapter
+    BillerAdapter <|.. AquaCoAdapter
+    BillerAdapter <|.. TopUpNetAdapter
+    BillerAdapter <|.. NetCoAdapter
+```

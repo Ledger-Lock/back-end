@@ -7,8 +7,8 @@ flowchart LR
     Agent(["Retail Agent"])
     Support(["Customer Support"])
     Admin(["System Admin"])
-    Biller(["External Biller<br/>(ElectroCo / AquaCo / TopUpNet)"])
-    Scheduler(["Nightly / Retry<br/>Scheduler"])
+    Biller(["External Biller<br/>(ElectroCo / AquaCo / TopUpNet / NetCo)"])
+    Scheduler(["Retry<br/>Scheduler"])
 
     subgraph LedgerLock["LedgerLock Backend System (Stateless JWT RBAC - FR-29)"]
         direction TB
@@ -21,7 +21,7 @@ flowchart LR
 
         subgraph Catalog["Biller Catalog"]
             UC4["FR-7: Browse Active Billers & Input Schemas"]
-            UC5["FR-6/24: Manage Billers, Fees, Promos & Limits"]
+            UC5["FR-6: Manage Billers & Services<br/>(FR-24 Runtime Config: Planned / Deferred)"]
         end
 
         subgraph Payments["Inquiry & Bill Payment"]
@@ -36,8 +36,8 @@ flowchart LR
             UC11["FR-20: Search Payment & Transition History"]
             UC12["FR-21: Block / Unblock Customer Account"]
             UC13["FR-27: Approve Post-Completion Refund"]
-            UC14["FR-26: Run Nightly CSV Reconciliation"]
-            UC15["FR-28: View Daily Financial Totals"]
+            UC14["FR-26: Run CSV Reconciliation (On-Demand API)"]
+            UC15["FR-28: View Daily Financial Totals (Planned / Deferred)"]
             UC16["FR-22/23/25: Send Notifications & Write Audit Logs"]
         end
     end
@@ -61,14 +61,14 @@ flowchart LR
     Support --> UC14
 %% Admin Associations
     Admin --> UC5
-    Admin --> UC15
+    Admin --> UC14
+    Admin -.->|planned| UC15
 %% External & System Associations
     UC6 -.->|queries| Biller
     UC7 -.->|dispatches| Biller
     UC8 -.->|dispatches| Biller
     Biller -->|webhook| UC9
     Scheduler --> UC10
-    Scheduler --> UC14
 %% Include / Trigger Relationships
     UC7 -.->|includes| UC16
     UC8 -.->|includes| UC16

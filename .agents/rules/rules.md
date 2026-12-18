@@ -21,7 +21,7 @@ trigger: always_on
 - **Documentation & Design Artifacts:** Keep all Markdown files (`README.md`, `docs/requirements.md`,
   `docs/design/*.md`, `docs/prompt-log.md`) strictly emoji-free and synchronized with the Phase 1 Design Pack
   (`01-use-case-diagram.md`
-  through `05-er-diagram.md`).
+  through `06-financial-ledger.md`).
 
 ## 2. Non-Negotiable Domain Rules
 
@@ -30,16 +30,19 @@ trigger: always_on
   PostgreSQL).
 - **Ledger Integrity:** NEVER directly update or overwrite `availableBalance` or `heldBalance` on a Wallet. Every
   balance change must append an immutable `LedgerEntry` (`TOP_UP`, `HOLD`, `RELEASE`, `CAPTURE`, `FEE_REVENUE`,
-  `AGENT_COMMISSION`, `REFUND`), and balances must equal the algebraic sum of ledger movements.
+  `AGENT_COMMISSION`, `COMMISSION_REVERSAL`, `COMMISSION_RECOVERY`, `REFUND`), and balances must equal the algebraic sum
+  of ledger movements.
 - **Auditability:** Every ledger movement and admin mutation must persist an immutable record in `audit_logs` capturing
   `actorId` (from `SecurityContextHolder`), `action`, `entityType`, `entityId`, `timestamp`, and `reason`.
 - **State Machine:** Payment state transitions must strictly follow the allowed transitions (`INITIATED` ->
-  `FUNDS_HELD` / `REJECTED` -> `SENT_TO_BILLER` -> `COMPLETED` / `FAILED` / `UNKNOWN` -> `REFUNDED`) and record each
+  `FUNDS_HELD` / `REJECTED` -> `SENT_TO_BILLER` -> `COMPLETED` / `FAILED` / `UNKNOWN` -> `REFUNDED`, and
+  `COMPLETED` -> `REFUND_REQUESTED` -> `COMPLETED` / `REFUNDED`) and record each
   transition in `payment_state_history`. Never auto-refund `UNKNOWN` payments.
 - **Concurrency & Idempotency:** Use pessimistic locking (`@Lock(LockModeType.PESSIMISTIC_WRITE)`) on `Wallet` rows
   when placing, capturing, or releasing holds (and on `Payment` rows during webhook callbacks), and enforce unique
   `idempotency_key` constraints on payment requests.
-- **Event-Driven Side Effects:** Publish domain events (`PaymentCompletedEvent`, `PaymentFailedEvent`) after transaction
+- **Event-Driven Side Effects:** Publish domain events (`PaymentCompletedEvent`, `PaymentFailedEvent`,
+  `PaymentRefundedEvent`, `PaymentRefundRequestedEvent`, `PaymentRefundRejectedEvent`) after transaction
   commit so `notifications` dispatches SMS/push alerts with up to 3 retries (`UNDELIVERED` on exhaustion) without ever
   rolling back a settled payment.
 - **Configuration over Hardcoding:** All business limits, fee tiers, timeouts (`10s`), and retry delays (`1m`, `5m`,

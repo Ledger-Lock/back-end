@@ -10,8 +10,6 @@ erDiagram
     BILLERS ||--o{ BILLER_SERVICES: "exposes"
     BILLER_SERVICES ||--o{ BILLER_INPUT_FIELDS: "requires"
     BILLER_SERVICES ||--o{ PAYMENTS: "paid under"
-    BILLER_SERVICES ||--o{ FEE_RULES: "governed by"
-    BILLERS ||--o{ PROMOTIONS: "runs"
     PAYMENTS ||--o{ PAYMENT_STATE_HISTORY: "audits transitions"
     PAYMENTS ||--o{ NOTIFICATIONS: "triggers"
     USERS ||--o{ AUDIT_LOGS: "performs"
@@ -84,27 +82,6 @@ erDiagram
         boolean required
     }
 
-    FEE_RULES {
-        uuid id PK
-        uuid service_id FK
-        varchar strategy_type "FIXED | PERCENTAGE_MIN | TIERED"
-        numeric fixed_amount "NUMERIC(19,2)"
-        numeric percentage_rate "NUMERIC(5,4)"
-        numeric min_fee "NUMERIC(19,2)"
-        numeric tier_threshold "NUMERIC(19,2)"
-        numeric tier_high_amount "NUMERIC(19,2)"
-        timestamptz updated_at
-    }
-
-    PROMOTIONS {
-        uuid id PK
-        uuid biller_id FK
-        varchar name
-        timestamptz starts_at
-        timestamptz ends_at
-        boolean active
-    }
-
     PAYMENTS {
         uuid id PK
         varchar payment_reference UK
@@ -140,11 +117,15 @@ erDiagram
         uuid id PK
         uuid user_id FK
         varchar payment_reference
+        varchar event_type
         varchar channel "SMS | PUSH | EMAIL"
         varchar status "PENDING | SENT | UNDELIVERED"
         int attempt_count
+        timestamptz next_retry_at
+        varchar last_error
         varchar payload
         timestamptz created_at
+        timestamptz updated_at
     }
 
     AUDIT_LOGS {
@@ -160,7 +141,9 @@ erDiagram
     RECONCILIATION_REPORTS {
         uuid id PK
         uuid biller_id FK
+        varchar biller_code
         date settlement_date
+        int total_biller_records
         int matched_count
         int discrepancy_count
         jsonb discrepancies
