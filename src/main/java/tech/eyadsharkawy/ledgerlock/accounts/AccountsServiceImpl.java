@@ -97,6 +97,85 @@ class AccountsServiceImpl implements AccountsService {
   @Transactional
   public AccountProfile registerCustomer(
       String fullName, String email, String phoneNumber, String rawPassword) {
+    UserAccountEntity account =
+        createAccountWithCredentials(
+            AccountRole.CUSTOMER,
+            VerificationLevel.BASIC,
+            fullName,
+            email,
+            phoneNumber,
+            rawPassword);
+    actorProvider.runAsSystem(
+        () -> {
+          auditService.log(
+              "CUSTOMER_REGISTERED",
+              ENTITY_TYPE_USER,
+              account.id().toString(),
+              "Customer self-registered");
+          return null;
+        });
+    return account.toProfile();
+  }
+
+  @Override
+  @Transactional
+  public AccountDetails provisionAccount(
+      String fullName,
+      String email,
+      String phoneNumber,
+      String rawPassword,
+      AccountRole role,
+      String reason) {
+    actorProvider.requireRole("ADMIN");
+    Objects.requireNonNull(role, "role must not be null");
+    if (role == AccountRole.CUSTOMER) {
+      throw new IllegalArgumentException(
+          "Only AGENT, SUPPORT, and ADMIN accounts can be provisioned via admin endpoint");
+    }
+    String normalizedReason = requireNonBlank(reason, "reason");
+    UserAccountEntity account =
+        createAccountWithCredentials(
+            role, VerificationLevel.VERIFIED, fullName, email, phoneNumber, rawPassword);
+    auditService.log(
+        "ACCOUNT_PROVISIONED", ENTITY_TYPE_USER, account.id().toString(), normalizedReason);
+    return account.toAccountDetails();
+  }
+
+  @Override
+  @Transactional
+  public Optional<AccountProfile> bootstrapAdmin(
+      String fullName, String email, String phoneNumber, String rawPassword) {
+    if (accountRepository.existsByRoleAndEmailIsNotNullAndPasswordHashIsNotNull(
+        AccountRole.ADMIN)) {
+      return Optional.empty();
+    }
+    UserAccountEntity account =
+        createAccountWithCredentials(
+            AccountRole.ADMIN,
+            VerificationLevel.VERIFIED,
+            fullName,
+            email,
+            phoneNumber,
+            rawPassword);
+    actorProvider.runAsSystem(
+        () -> {
+          auditService.log(
+              "ADMIN_BOOTSTRAPPED",
+              ENTITY_TYPE_USER,
+              account.id().toString(),
+              "Default admin bootstrapped on startup");
+          return null;
+        });
+    return Optional.of(account.toProfile());
+  }
+
+  private UserAccountEntity createAccountWithCredentials(
+      AccountRole role,
+      VerificationLevel verificationLevel,
+      String fullName,
+      String email,
+      String phoneNumber,
+      String rawPassword) {
     String normalizedName = requireNonBlank(fullName, "fullName");
     String normalizedEmail = requireNonBlank(email, "email").toLowerCase(Locale.ROOT);
     if (!isValidEmail(normalizedEmail)) {
@@ -116,21 +195,17 @@ class AccountsServiceImpl implements AccountsService {
     String passwordHash = passwordEncoder.encode(validatedPassword);
     UserAccountEntity account =
         accountRepository.save(
-            UserAccountEntity.createCustomer(
+            UserAccountEntity.createWithCredentials(
                 id,
+                role,
+                verificationLevel,
                 normalizedName,
                 normalizedEmail,
                 normalizedPhone,
                 passwordHash,
                 Instant.now(clock)));
     walletRepository.save(WalletEntity.create(UUID.randomUUID(), id, clock));
-    actorProvider.runAsSystem(
-        () -> {
-          auditService.log(
-              "CUSTOMER_REGISTERED", ENTITY_TYPE_USER, id.toString(), "Customer self-registered");
-          return null;
-        });
-    return account.toProfile();
+    return account;
   }
 
   @Override

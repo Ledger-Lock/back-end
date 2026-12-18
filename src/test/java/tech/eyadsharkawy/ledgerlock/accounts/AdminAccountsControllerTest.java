@@ -1,0 +1,191 @@
+package tech.eyadsharkawy.ledgerlock.accounts;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
+
+class AdminAccountsControllerTest {
+
+  private final AccountsService accountsService = mock(AccountsService.class);
+  private final MockMvc mockMvc =
+      MockMvcBuilders.standaloneSetup(new AdminAccountsController(accountsService))
+          .setControllerAdvice(new AccountsExceptionHandler())
+          .build();
+
+  @ParameterizedTest
+  @EnumSource(
+      value = AccountRole.class,
+      names = {"AGENT", "SUPPORT", "ADMIN"})
+  void provisionsStaffAccountAndReturns201WithoutPasswordFields(AccountRole role) throws Exception {
+    UUID userId = UUID.randomUUID();
+    when(accountsService.provisionAccount(
+            "Staff User",
+            "staff@example.com",
+            "+201099999999",
+            "StrongPass!2026",
+            role,
+            "New hire"))
+        .thenReturn(
+            new AccountDetails(
+                userId,
+                role,
+                VerificationLevel.VERIFIED,
+                true,
+                false,
+                null,
+                "Staff User",
+                "staff@example.com",
+                "+201099999999"));
+
+    mockMvc
+        .perform(
+            post("/api/v1/admin/accounts")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "fullName": "Staff User",
+                      "email": "staff@example.com",
+                      "phoneNumber": "+201099999999",
+                      "password": "StrongPass!2026",
+                      "role": "%s",
+                      "reason": "New hire"
+                    }
+                    """
+                        .formatted(role.name())))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.id").value(userId.toString()))
+        .andExpect(jsonPath("$.role").value(role.name()))
+        .andExpect(jsonPath("$.verificationLevel").value("VERIFIED"))
+        .andExpect(jsonPath("$.active").value(true))
+        .andExpect(jsonPath("$.fullName").value("Staff User"))
+        .andExpect(jsonPath("$.email").value("staff@example.com"))
+        .andExpect(jsonPath("$.phoneNumber").value("+201099999999"))
+        .andExpect(jsonPath("$.password").doesNotExist())
+        .andExpect(jsonPath("$.passwordHash").doesNotExist());
+
+    verify(accountsService)
+        .provisionAccount(
+            "Staff User",
+            "staff@example.com",
+            "+201099999999",
+            "StrongPass!2026",
+            role,
+            "New hire");
+  }
+
+  @Test
+  void returns400ForInvalidOrBlankProvisionPayload() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/v1/admin/accounts")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "fullName": " ",
+                      "email": "bad-email",
+                      "phoneNumber": "",
+                      "password": "",
+                      "role": null,
+                      "reason": " "
+                    }
+                    """))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(accountsService);
+  }
+
+  @Test
+  void returns400WhenServiceRejectsRole() throws Exception {
+    when(accountsService.provisionAccount(
+            anyString(), anyString(), anyString(), anyString(), any(), anyString()))
+        .thenThrow(
+            new IllegalArgumentException(
+                "Only AGENT, SUPPORT, and ADMIN accounts can be provisioned via admin endpoint"));
+
+    mockMvc
+        .perform(
+            post("/api/v1/admin/accounts")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "fullName": "Customer User",
+                      "email": "cust@example.com",
+                      "phoneNumber": "+201099999999",
+                      "password": "StrongPass!2026",
+                      "role": "CUSTOMER",
+                      "reason": "Attempt customer creation"
+                    }
+                    """))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").isNotEmpty());
+  }
+
+  @Test
+  void returns409WhenEmailOrPhoneAlreadyRegistered() throws Exception {
+    when(accountsService.provisionAccount(
+            anyString(), anyString(), anyString(), anyString(), any(), anyString()))
+        .thenThrow(new DuplicateAccountException("Email already registered"));
+
+    mockMvc
+        .perform(
+            post("/api/v1/admin/accounts")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "fullName": "Staff User",
+                      "email": "dup@example.com",
+                      "phoneNumber": "+201099999999",
+                      "password": "StrongPass!2026",
+                      "role": "AGENT",
+                      "reason": "New agent"
+                    }
+                    """))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.error").value("Email already registered"));
+  }
+
+  @Test
+  void returns403WhenServiceThrowsAccessDenied() throws Exception {
+    when(accountsService.provisionAccount(
+            anyString(), anyString(), anyString(), anyString(), any(), anyString()))
+        .thenThrow(new AccessDeniedException("Role ADMIN is required"));
+
+    mockMvc
+        .perform(
+            post("/api/v1/admin/accounts")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "fullName": "Staff User",
+                      "email": "staff@example.com",
+                      "phoneNumber": "+201099999999",
+                      "password": "StrongPass!2026",
+                      "role": "SUPPORT",
+                      "reason": "New support"
+                    }
+                    """))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.error").value("Role ADMIN is required"));
+  }
+}

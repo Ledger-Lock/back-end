@@ -19,4 +19,6 @@ interface UserAccountRepository extends JpaRepository<UserAccountEntity, UUID> {
   Optional<UserAccountEntity> findByEmailIgnoreCase(String email);
 
   boolean existsByPhoneNumber(String phoneNumber);
+
+  boolean existsByRoleAndEmailIsNotNullAndPasswordHashIsNotNull(AccountRole role);
 }

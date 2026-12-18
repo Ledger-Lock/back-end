@@ -70,13 +70,18 @@ ledgerlock:
     jwt:
       secret: ${JWT_SECRET:dev-only-insecure-jwt-secret-change-me-32-bytes}
       ttl: ${JWT_TTL:1h}
+  bootstrap-admin:
+    full-name: ${BOOTSTRAP_ADMIN_FULL_NAME:System Administrator}
+    email: ${BOOTSTRAP_ADMIN_EMAIL:}
+    phone-number: ${BOOTSTRAP_ADMIN_PHONE:}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:}
   wallet:
     default-page-size: 20
     max-page-size: 100
     min-top-up-amount: 10.00
     max-top-up-amount: 50000.00
   mock:
-    enabled: ${MOCK_BILLERS:false}
+    enabled: ${MOCK_BILLERS:true}
     topup-callback-delay-ms: 300
   billers:
     timeout: ${BILLER_TIMEOUT:10s}

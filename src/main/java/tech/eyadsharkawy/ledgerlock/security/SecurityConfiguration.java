@@ -96,6 +96,8 @@ class SecurityConfiguration {
                         "/",
                         "/mock/**")
                     .permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/v1/admin/accounts")
+                    .hasRole("ADMIN")
                     .requestMatchers(
                         "/api/v1/admin/accounts/*/block", "/api/v1/admin/accounts/*/unblock")
                     .hasRole("SUPPORT")
