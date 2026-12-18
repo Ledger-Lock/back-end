@@ -226,6 +226,7 @@ docker inspect --format='{{.State.Health.Status}}' ledger-lock-backend
   - [ADR-003: Self-Contained Stateless JWT Security](./docs/adr/ADR-003-self-contained-stateless-jwt-security.md)
   - [ADR-004: Multi-Protocol Biller Adapter Isolation](./docs/adr/ADR-004-multi-protocol-biller-adapter-isolation.md)
   - [ADR-005: Kafka Event-Driven Notifications and Reconciliation](./docs/adr/ADR-005-kafka-event-driven-notifications-and-reconciliation.md)
+  - [AI Review Lessons](./docs/ai-review-lessons.md)
 - **Testing, Performance & Governance:**
   - [Wallet & Accounts Testing Matrix (`docs/testing-wallet.md`)](./docs/testing-wallet.md)
   - [Performance Test Suite & Results (`docs/performance-results.md`)](./docs/performance-results.md)
