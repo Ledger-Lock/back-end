@@ -57,6 +57,7 @@ class PaymentOrchestrationApiTests extends AbstractMockServerTest {
   private static final Path OUTBOX = tempDir();
 
   @Autowired private MockMvc mvc;
+  @Autowired private TestAuth auth;
   @Autowired private AccountsService accountsService;
   @Autowired private UnknownPaymentRetryScheduler retryScheduler;
   @Autowired private ObjectMapper mapper;
@@ -80,8 +81,10 @@ class PaymentOrchestrationApiTests extends AbstractMockServerTest {
     accountsService.creditTopUp(
         customerId, new BigDecimal("500.00"), "TOPUP-API-1", "Initial deposit");
 
+    String bearer = auth.bearer(customerId, "CUSTOMER");
     mvc.perform(
             post("/api/v1/payments/inquiries")
+                .header("Authorization", bearer)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
@@ -100,6 +103,7 @@ class PaymentOrchestrationApiTests extends AbstractMockServerTest {
 
     mvc.perform(
             post("/api/v1/payments")
+                .header("Authorization", bearer)
                 .header("Idempotency-Key", "idem-" + paymentRef)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body))
@@ -110,14 +114,18 @@ class PaymentOrchestrationApiTests extends AbstractMockServerTest {
 
     mvc.perform(
             post("/api/v1/payments")
+                .header("Authorization", bearer)
                 .header("Idempotency-Key", "idem-" + paymentRef)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.duplicate").value(true));
 
-    authenticate(UUID.randomUUID(), "ROLE_SUPPORT");
-    mvc.perform(get("/api/v1/payments/" + paymentRef))
+    UUID supportId = UUID.randomUUID();
+    authenticate(supportId, "ROLE_SUPPORT");
+    mvc.perform(
+            get("/api/v1/payments/" + paymentRef)
+                .header("Authorization", auth.bearer(supportId, "SUPPORT")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("COMPLETED"));
 
@@ -138,6 +146,7 @@ class PaymentOrchestrationApiTests extends AbstractMockServerTest {
     String resultJson =
         mvc.perform(
                 post("/api/v1/payments")
+                    .header("Authorization", auth.bearer(customerId, "CUSTOMER"))
                     .header("Idempotency-Key", "idem-" + ref)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(
@@ -162,8 +171,11 @@ class PaymentOrchestrationApiTests extends AbstractMockServerTest {
                     == BillerPaymentStatus.CONFIRMED);
     retryScheduler.retryDueUnknownPayments();
 
-    authenticate(UUID.randomUUID(), "ROLE_SUPPORT");
-    mvc.perform(get("/api/v1/payments/" + ref))
+    UUID supportId = UUID.randomUUID();
+    authenticate(supportId, "ROLE_SUPPORT");
+    mvc.perform(
+            get("/api/v1/payments/" + ref)
+                .header("Authorization", auth.bearer(supportId, "SUPPORT")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value(PaymentStatus.COMPLETED.name()));
   }

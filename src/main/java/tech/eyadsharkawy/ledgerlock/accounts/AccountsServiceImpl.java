@@ -121,6 +121,23 @@ class AccountsServiceImpl implements AccountsService {
     return account.toProfile();
   }
 
+  @Override
+  @Transactional(readOnly = true)
+  public AccountProfile authenticate(String email, String rawPassword) {
+    if (email == null || email.isBlank() || rawPassword == null || rawPassword.isBlank()) {
+      throw new InvalidCredentialsException();
+    }
+    String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+    UserAccountEntity account =
+        accountRepository
+            .findByEmailIgnoreCase(normalizedEmail)
+            .orElseThrow(InvalidCredentialsException::new);
+    if (!account.matchesPassword(rawPassword, passwordEncoder) || !account.toProfile().active()) {
+      throw new InvalidCredentialsException();
+    }
+    return account.toProfile();
+  }
+
   private static boolean isValidEmail(String email) {
     for (int i = 0; i < email.length(); i++) {
       if (Character.isWhitespace(email.charAt(i))) {

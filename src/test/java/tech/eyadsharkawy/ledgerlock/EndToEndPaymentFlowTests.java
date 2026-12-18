@@ -67,6 +67,7 @@ class EndToEndPaymentFlowTests extends AbstractMockServerTest {
   private static final Path OUTBOX = tempDir();
 
   @Autowired private MockMvc mvc;
+  @Autowired private TestAuth auth;
   @Autowired private AccountsService accountsService;
   @Autowired private NotificationService notificationService;
   @Autowired private UnknownPaymentRetryScheduler unknownRetryScheduler;
@@ -229,7 +230,9 @@ class EndToEndPaymentFlowTests extends AbstractMockServerTest {
     assertTrue(retried >= 1);
 
     authenticate(customerA, "ROLE_CUSTOMER");
-    mvc.perform(get("/api/v1/payments/" + slowRef))
+    mvc.perform(
+            get("/api/v1/payments/" + slowRef)
+                .header("Authorization", auth.bearer(customerA, "CUSTOMER")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("COMPLETED"));
   }
@@ -270,6 +273,7 @@ class EndToEndPaymentFlowTests extends AbstractMockServerTest {
     String today = LocalDate.now(ZoneId.of("Africa/Cairo")).toString();
     mvc.perform(
             post("/api/v1/reconciliation/reports")
+                .header("Authorization", auth.bearer(supportId, "SUPPORT"))
                 .param("billerCode", "NETCO")
                 .param("settlementDate", today)
                 .contentType("text/csv")

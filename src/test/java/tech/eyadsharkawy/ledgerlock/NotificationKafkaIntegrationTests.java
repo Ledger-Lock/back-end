@@ -46,6 +46,7 @@ import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
 class NotificationKafkaIntegrationTests {
 
   @Autowired private MockMvc mvc;
+  @Autowired private TestAuth auth;
   @Autowired private AccountsService accountsService;
   @Autowired private PaymentExecutionService paymentExecutionService;
   @Autowired private NotificationService notificationService;
@@ -90,7 +91,10 @@ class NotificationKafkaIntegrationTests {
                   2, views.stream().filter(v -> v.status() == NotificationStatus.SENT).count());
             });
 
-    mvc.perform(get("/api/v1/notifications").param("paymentReference", ref))
+    mvc.perform(
+            get("/api/v1/notifications")
+                .header("Authorization", auth.bearer(customerId, "CUSTOMER"))
+                .param("paymentReference", ref))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$", hasSize(2)));
   }

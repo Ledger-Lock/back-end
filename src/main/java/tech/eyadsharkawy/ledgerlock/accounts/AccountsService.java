@@ -17,6 +17,9 @@ public interface AccountsService {
   AccountProfile registerCustomer(
       String fullName, String email, String phoneNumber, String rawPassword);
 
+  /** Authenticates an active account by case-insensitive email and raw password. */
+  AccountProfile authenticate(String email, String rawPassword);
+
   /** Returns account data needed for authorization and fraud evaluation. */
   AccountProfile getAccount(UUID userId);
 

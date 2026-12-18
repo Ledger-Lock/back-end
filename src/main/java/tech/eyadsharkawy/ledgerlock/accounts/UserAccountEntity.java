@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
 
 @Entity
@@ -101,6 +102,10 @@ class UserAccountEntity {
       throw new IllegalStateException("Account is already VERIFIED");
     }
     verificationLevel = VerificationLevel.VERIFIED;
+  }
+
+  boolean matchesPassword(String rawPassword, PasswordEncoder passwordEncoder) {
+    return passwordHash != null && passwordEncoder.matches(rawPassword, passwordHash);
   }
 
   void blockUntil(Instant blockedUntil) {

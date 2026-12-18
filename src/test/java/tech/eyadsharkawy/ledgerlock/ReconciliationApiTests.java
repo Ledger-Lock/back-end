@@ -36,6 +36,7 @@ import tech.eyadsharkawy.ledgerlock.payment.PaymentRequest;
 class ReconciliationApiTests {
 
   @Autowired private MockMvc mvc;
+  @Autowired private TestAuth auth;
   @Autowired private AccountsService accountsService;
   @Autowired private PaymentExecutionService paymentExecutionService;
   @Autowired private JdbcTemplate jdbcTemplate;
@@ -96,8 +97,10 @@ class ReconciliationApiTests {
         """
             .formatted(completedRef, failedRef);
 
+    String supportBearer = auth.bearer(supportId, "SUPPORT");
     mvc.perform(
             post("/api/v1/reconciliation/reports")
+                .header("Authorization", supportBearer)
                 .param("billerCode", "ELECTROCO")
                 .param("settlementDate", today)
                 .contentType("text/csv")
@@ -108,7 +111,10 @@ class ReconciliationApiTests {
         .andExpect(jsonPath("$.discrepancies", hasSize(1)))
         .andExpect(jsonPath("$.discrepancies[0].type").value("STATUS_MISMATCH"));
 
-    mvc.perform(get("/api/v1/reconciliation/reports").param("billerCode", "ELECTROCO"))
+    mvc.perform(
+            get("/api/v1/reconciliation/reports")
+                .header("Authorization", supportBearer)
+                .param("billerCode", "ELECTROCO"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$", hasSize(1)));
 
