@@ -18,8 +18,14 @@ public interface PaymentQueryService {
   PaymentView getPaymentView(String paymentReference);
 
   /** Returns a paginated list of payments filtered by optional actor scope, status, and biller. */
+  default Page<PaymentSummary> searchPayments(
+      UUID actorId, PaymentStatus status, String billerCode, Pageable pageable) {
+    return searchPayments(actorId, status, billerCode, null, pageable);
+  }
+
+  /** Returns a paginated list of payments filtered by actor, status, biller, and text query. */
   Page<PaymentSummary> searchPayments(
-      UUID actorId, PaymentStatus status, String billerCode, Pageable pageable);
+      UUID actorId, PaymentStatus status, String billerCode, String query, Pageable pageable);
 
   /** Returns payments initiated for a biller within a half-open UTC time range. */
   List<ReconciliationPaymentRecord> findPaymentsForBillerInRange(

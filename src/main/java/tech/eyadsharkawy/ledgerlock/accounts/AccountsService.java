@@ -62,7 +62,13 @@ public interface AccountsService {
   List<LedgerEntry> getLedgerHistory(UUID userId);
 
   /** Returns a paginated, optionally filtered ledger history for the specified owner's wallet. */
-  Page<LedgerEntry> getLedgerHistory(UUID userId, LedgerEntryType type, Pageable pageable);
+  default Page<LedgerEntry> getLedgerHistory(UUID userId, LedgerEntryType type, Pageable pageable) {
+    return getLedgerHistory(userId, type, null, pageable);
+  }
+
+  /** Returns a paginated, optionally filtered and searched ledger history for a wallet. */
+  Page<LedgerEntry> getLedgerHistory(
+      UUID userId, LedgerEntryType type, String query, Pageable pageable);
 
   /** Appends a top-up movement to the wallet and records its audit entry. */
   LedgerEntry creditTopUp(UUID userId, BigDecimal amount, String reference, String reason);

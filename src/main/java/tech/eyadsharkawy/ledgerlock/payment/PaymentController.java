@@ -160,6 +160,11 @@ class PaymentController {
       @Parameter(description = "Optional biller code filter", example = "ELECTROCO")
           @RequestParam(required = false)
           String billerCode,
+      @Parameter(
+              description =
+                  "Optional substring search matching paymentReference or customerIdentifier")
+          @RequestParam(required = false)
+          String query,
       @Parameter(description = "Zero-based page index", example = "0")
           @RequestParam(defaultValue = "0")
           int page,
@@ -177,7 +182,8 @@ class PaymentController {
             ? null
             : actorProvider.requireActorId();
     Page<PaymentSummary> result =
-        queryService.searchPayments(scopeActorId, status, billerCode, PageRequest.of(page, size));
+        queryService.searchPayments(
+            scopeActorId, status, billerCode, query, PageRequest.of(page, size));
     return new PagedPaymentsResponse(
         result.getContent(),
         result.getNumber(),

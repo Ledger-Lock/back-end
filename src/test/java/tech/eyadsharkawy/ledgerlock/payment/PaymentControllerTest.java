@@ -287,18 +287,21 @@ class PaymentControllerTest {
             NOW,
             NOW);
     when(queryService.searchPayments(
-            customerId, PaymentStatus.COMPLETED, "ELECTROCO", PageRequest.of(0, 20)))
+            customerId, PaymentStatus.COMPLETED, "ELECTROCO", "LL-LIST", PageRequest.of(0, 20)))
         .thenReturn(new PageImpl<>(List.of(summary), PageRequest.of(0, 20), 1));
 
     mvc.perform(
-            get("/api/v1/payments").param("status", "COMPLETED").param("billerCode", "ELECTROCO"))
+            get("/api/v1/payments")
+                .param("status", "COMPLETED")
+                .param("billerCode", "ELECTROCO")
+                .param("query", "LL-LIST"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items[0].paymentReference").value("LL-LIST-1"))
         .andExpect(jsonPath("$.totalElements").value(1));
 
     authenticate(UUID.randomUUID(), "ROLE_SUPPORT");
     when(queryService.searchPayments(
-            null, PaymentStatus.REFUND_REQUESTED, null, PageRequest.of(0, 10)))
+            null, PaymentStatus.REFUND_REQUESTED, null, null, PageRequest.of(0, 10)))
         .thenReturn(new PageImpl<>(List.of(summary), PageRequest.of(0, 10), 1));
 
     mvc.perform(

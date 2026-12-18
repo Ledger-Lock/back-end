@@ -69,9 +69,11 @@ class PaymentQueryServiceImpl implements PaymentQueryService {
   @Override
   @Transactional(readOnly = true)
   public Page<PaymentSummary> searchPayments(
-      UUID actorId, PaymentStatus status, String billerCode, Pageable pageable) {
+      UUID actorId, PaymentStatus status, String billerCode, String query, Pageable pageable) {
     String normalizedBiller = billerCode == null ? "" : billerCode.trim().toUpperCase(Locale.ROOT);
-    return paymentRepository.searchPayments(actorId, status, normalizedBiller, pageable);
+    String normalizedQuery = query == null ? "" : query.trim();
+    return paymentRepository.searchPayments(
+        actorId, status, normalizedBiller, normalizedQuery, pageable);
   }
 
   static PaymentView toPaymentView(

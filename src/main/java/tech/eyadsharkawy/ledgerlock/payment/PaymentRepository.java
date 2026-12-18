@@ -98,6 +98,11 @@ interface PaymentRepository extends JpaRepository<PaymentEntity, UUID> {
                  or intent.initiatedByUserId = :actorId)
             and (:status is null or payment.status = :status)
             and (:billerCode = '' or upper(intent.billerCode) = :billerCode)
+            and (
+              :query = ''
+              or lower(payment.paymentReference) like lower(concat('%', :query, '%'))
+              or lower(coalesce(intent.customerIdentifier, '')) like lower(concat('%', :query, '%'))
+            )
           order by payment.createdAt desc, payment.id asc
           """,
       countQuery =
@@ -110,10 +115,16 @@ interface PaymentRepository extends JpaRepository<PaymentEntity, UUID> {
                  or intent.initiatedByUserId = :actorId)
             and (:status is null or payment.status = :status)
             and (:billerCode = '' or upper(intent.billerCode) = :billerCode)
+            and (
+              :query = ''
+              or lower(payment.paymentReference) like lower(concat('%', :query, '%'))
+              or lower(coalesce(intent.customerIdentifier, '')) like lower(concat('%', :query, '%'))
+            )
           """)
   Page<PaymentSummary> searchPayments(
       @Param("actorId") UUID actorId,
       @Param("status") PaymentStatus status,
       @Param("billerCode") String billerCode,
+      @Param("query") String query,
       Pageable pageable);
 }
