@@ -8,17 +8,21 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.annotations.Immutable;
+import org.springframework.data.domain.Persistable;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStateTransition;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
 
 @Entity
 @Immutable
 @Table(name = "payment_state_history")
-class PaymentStateHistoryEntity {
+class PaymentStateHistoryEntity implements Persistable<UUID> {
 
   @Id private UUID id;
 
@@ -43,6 +47,8 @@ class PaymentStateHistoryEntity {
   @Column(name = "sequence_number", nullable = false, updatable = false)
   private int sequenceNumber;
 
+  @Transient private boolean isNew = false;
+
   protected PaymentStateHistoryEntity() {}
 
   static PaymentStateHistoryEntity from(
@@ -55,7 +61,24 @@ class PaymentStateHistoryEntity {
     entity.reason = transition.reason();
     entity.transitionedAt = transition.transitionedAt();
     entity.sequenceNumber = sequenceNumber;
+    entity.isNew = true;
     return entity;
+  }
+
+  @Override
+  public UUID getId() {
+    return id;
+  }
+
+  @Override
+  public boolean isNew() {
+    return isNew;
+  }
+
+  @PostLoad
+  @PostPersist
+  void markNotNew() {
+    this.isNew = false;
   }
 
   PaymentStateTransition toDomain() {

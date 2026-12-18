@@ -57,6 +57,13 @@ class PaymentQueryServiceImpl implements PaymentQueryService {
             .findByPaymentId(entity.id())
             .orElseThrow(() -> new NoSuchElementException(PAYMENT_NOT_FOUND + entity.id()));
     Payment payment = entity.toDomain(clock);
+    List<LedgerEntry> entries =
+        accountsService.getEntriesForPaymentReference(payment.paymentReference());
+    return toPaymentView(payment, intent, entries);
+  }
+
+  static PaymentView toPaymentView(
+      Payment payment, PaymentIntentEntity intent, List<LedgerEntry> entries) {
     List<PaymentTransitionView> history =
         payment.stateHistory().stream()
             .map(
@@ -65,9 +72,7 @@ class PaymentQueryServiceImpl implements PaymentQueryService {
                         t.fromStatus(), t.toStatus(), t.reason(), t.transitionedAt()))
             .toList();
     List<PaymentLedgerView> ledgerEntries =
-        accountsService.getEntriesForPaymentReference(payment.paymentReference()).stream()
-            .map(PaymentQueryServiceImpl::toLedgerView)
-            .toList();
+        entries.stream().map(PaymentQueryServiceImpl::toLedgerView).toList();
 
     return new PaymentView(
         payment.id(),

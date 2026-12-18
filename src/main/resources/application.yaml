@@ -6,6 +6,12 @@ spring:
       enabled: true
   jpa:
     open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 20
+        order_inserts: true
+        order_updates: true
   datasource:
     hikari:
       maximum-pool-size: ${DB_POOL_MAX_SIZE:40}

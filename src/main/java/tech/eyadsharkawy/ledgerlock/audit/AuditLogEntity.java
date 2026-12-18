@@ -3,15 +3,19 @@ package tech.eyadsharkawy.ledgerlock.audit;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.annotations.Immutable;
+import org.springframework.data.domain.Persistable;
 
 @Entity
 @Immutable
 @Table(name = "audit_logs")
-class AuditLogEntity {
+class AuditLogEntity implements Persistable<UUID> {
 
   @Id private UUID id;
 
@@ -33,6 +37,8 @@ class AuditLogEntity {
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
 
+  @Transient private boolean isNew = false;
+
   protected AuditLogEntity() {}
 
   static AuditLogEntity create(
@@ -50,6 +56,23 @@ class AuditLogEntity {
     entity.entityId = entityId;
     entity.reason = reason;
     entity.createdAt = createdAt;
+    entity.isNew = true;
     return entity;
+  }
+
+  @Override
+  public UUID getId() {
+    return id;
+  }
+
+  @Override
+  public boolean isNew() {
+    return isNew;
+  }
+
+  @PostLoad
+  @PostPersist
+  void markNotNew() {
+    this.isNew = false;
   }
 }
