@@ -1,17 +1,23 @@
 package tech.eyadsharkawy.ledgerlock.accounts;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -71,6 +77,28 @@ class WalletController {
       @RequestParam(defaultValue = "asc") String sort) {
     actorProvider.requireActorOrRole(userId, ROLE_SUPPORT, ROLE_ADMIN);
     return loadTransactions(userId, page, size, type, sort);
+  }
+
+  @PostMapping("/top-ups")
+  LedgerEntryResponse topUp(@Valid @RequestBody TopUpRequest request) {
+    try {
+      LedgerEntry entry =
+          accountsService.topUp(
+              request.targetUserId(), request.amount(), request.method(), request.idempotencyKey());
+      return LedgerEntryResponse.from(entry);
+    } catch (DataIntegrityViolationException ex) {
+      String message = ex.getMostSpecificCause().getMessage();
+      if (message != null && message.contains("uq_ledger_payment_movement")) {
+        LedgerEntry entry =
+            accountsService.topUp(
+                request.targetUserId(),
+                request.amount(),
+                request.method(),
+                request.idempotencyKey());
+        return LedgerEntryResponse.from(entry);
+      }
+      throw ex;
+    }
   }
 
   private WalletResponse loadWallet(UUID userId) {
@@ -138,6 +166,12 @@ class WalletController {
           entry.createdAt());
     }
   }
+
+  record TopUpRequest(
+      @NotNull BigDecimal amount,
+      @NotNull TopUpMethod method,
+      @NotBlank String idempotencyKey,
+      UUID targetUserId) {}
 
   record WalletTransactionsResponse(
       List<LedgerEntryResponse> items, int page, int size, long totalElements, int totalPages) {}
