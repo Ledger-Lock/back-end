@@ -12,7 +12,13 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.InsufficientFundsException;
 
-@RestControllerAdvice(assignableTypes = {AuthController.class, WalletController.class})
+@RestControllerAdvice(
+    assignableTypes = {
+      AuthController.class,
+      WalletController.class,
+      AccountController.class,
+      AdminAccountsController.class
+    })
 class AccountsExceptionHandler {
 
   private static final String ERROR_KEY = "error";
@@ -69,6 +75,12 @@ class AccountsExceptionHandler {
         && (message.contains("uq_users_email") || message.contains("uq_users_phone_number"))) {
       return ResponseEntity.status(HttpStatus.CONFLICT)
           .body(Map.of(ERROR_KEY, "Email or phone number already registered"));
+    }
+    if (message != null
+        && (message.contains("uq_ledger_payment_movement")
+            || message.contains("uq_ledger_topup_reference"))) {
+      return ResponseEntity.status(HttpStatus.CONFLICT)
+          .body(Map.of(ERROR_KEY, "Duplicate top-up idempotency key"));
     }
     throw ex;
   }

@@ -2,12 +2,17 @@ package tech.eyadsharkawy.ledgerlock.accounts;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.data.domain.Page;
@@ -46,6 +51,7 @@ class AccountsServiceImpl implements AccountsService {
   private final AuditService auditService;
   private final SecurityActorProvider actorProvider;
   private final PasswordEncoder passwordEncoder;
+  private final WalletProperties walletProperties;
   private final Clock clock;
 
   AccountsServiceImpl(
@@ -56,6 +62,7 @@ class AccountsServiceImpl implements AccountsService {
       AuditService auditService,
       SecurityActorProvider actorProvider,
       PasswordEncoder passwordEncoder,
+      WalletProperties walletProperties,
       Clock clock) {
     this.accountRepository = accountRepository;
     this.walletRepository = walletRepository;
@@ -64,6 +71,7 @@ class AccountsServiceImpl implements AccountsService {
     this.auditService = auditService;
     this.actorProvider = actorProvider;
     this.passwordEncoder = passwordEncoder;
+    this.walletProperties = walletProperties;
     this.clock = clock;
   }
 
@@ -176,6 +184,15 @@ class AccountsServiceImpl implements AccountsService {
   }
 
   @Override
+  @Transactional(readOnly = true)
+  public AccountDetails getAccountDetails(UUID userId) {
+    return accountRepository
+        .findById(userId)
+        .orElseThrow(() -> new NoSuchElementException(ACCOUNT_NOT_FOUND + userId))
+        .toAccountDetails();
+  }
+
+  @Override
   @Transactional
   public AccountProfile lockAccount(UUID userId) {
     return lockAccountEntity(userId).toProfile();
@@ -237,6 +254,127 @@ class AccountsServiceImpl implements AccountsService {
         reason,
         wallet ->
             wallet.credit(LedgerEntryType.TOP_UP, amount, reference, reason, Instant.now(clock)));
+  }
+
+  @Override
+  @Transactional
+  public LedgerEntry topUp(
+      UUID targetUserId, BigDecimal amount, TopUpMethod method, String idempotencyKey) {
+    Objects.requireNonNull(method, "method must not be null");
+    String normalizedKey = requireNonBlank(idempotencyKey, "idempotencyKey");
+    validateTopUpAmount(amount);
+
+    UUID actorId = actorProvider.requireActorId();
+    AccountProfile actor =
+        accountRepository
+            .findById(actorId)
+            .orElseThrow(() -> new AccessDeniedException("Authenticated actor account not found"))
+            .toProfile();
+    if (!actor.active()) {
+      throw new IllegalStateException("Authenticated actor account is inactive");
+    }
+
+    UUID resolvedTargetUserId = resolveTopUpTarget(actor, targetUserId, method);
+    AccountProfile target = lockAccountEntity(resolvedTargetUserId).toProfile();
+    if (actor.role() == AccountRole.AGENT && target.role() != AccountRole.CUSTOMER) {
+      throw new IllegalArgumentException("Agent top-up target must be a CUSTOMER account");
+    }
+    if (!target.active()) {
+      throw new IllegalStateException("Account is inactive: " + resolvedTargetUserId);
+    }
+
+    WalletEntity wallet = lockWallet(resolvedTargetUserId);
+    String reference = deriveTopUpReference(actorId, normalizedKey);
+    String reason = topUpReason(method);
+
+    Optional<LedgerEntryEntity> existingSameWallet =
+        ledgerEntryRepository.findByWalletIdAndPaymentReferenceAndType(
+            wallet.id(), reference, LedgerEntryType.TOP_UP);
+    if (existingSameWallet.isPresent()) {
+      LedgerEntry existing = existingSameWallet.get().toDomain();
+      if (matchesTopUp(existing, amount, method)) {
+        return existing;
+      }
+      throw new IllegalStateException(
+          "Idempotency key already used with different top-up parameters");
+    }
+
+    if (!ledgerEntryRepository.findByPaymentReferenceOrderByCreatedAtAsc(reference).isEmpty()) {
+      throw new IllegalStateException(
+          "Idempotency key already used for a different target account");
+    }
+
+    return applyTopUp(wallet, amount, reference, reason);
+  }
+
+  private LedgerEntry applyTopUp(
+      WalletEntity entity, BigDecimal amount, String reference, String reason) {
+    Wallet wallet = entity.toDomain();
+    LedgerEntry movement =
+        wallet.credit(LedgerEntryType.TOP_UP, amount, reference, reason, Instant.now(clock));
+    persistMovement(entity, wallet, movement);
+    auditService.log("WALLET_TOP_UP", ENTITY_TYPE_WALLET, reference, reason);
+    return movement;
+  }
+
+  private void validateTopUpAmount(BigDecimal amount) {
+    if (amount == null || amount.signum() <= 0) {
+      throw new IllegalArgumentException("Top-up amount must be positive");
+    }
+    if (amount.stripTrailingZeros().scale() > 2) {
+      throw new IllegalArgumentException("Top-up amount must have at most 2 decimal places");
+    }
+    if (amount.compareTo(walletProperties.minTopUpAmount()) < 0
+        || amount.compareTo(walletProperties.maxTopUpAmount()) > 0) {
+      throw new IllegalArgumentException(
+          "Top-up amount must be between "
+              + walletProperties.minTopUpAmount()
+              + " and "
+              + walletProperties.maxTopUpAmount());
+    }
+  }
+
+  private static UUID resolveTopUpTarget(
+      AccountProfile actor, UUID targetUserId, TopUpMethod method) {
+    if (actor.role() == AccountRole.CUSTOMER) {
+      if (method != TopUpMethod.CARD_SIMULATED) {
+        throw new AccessDeniedException("Customers may only top up using CARD_SIMULATED");
+      }
+      if (targetUserId != null && !targetUserId.equals(actor.id())) {
+        throw new AccessDeniedException("Customers can only top up their own wallet");
+      }
+      return actor.id();
+    }
+    if (actor.role() == AccountRole.AGENT) {
+      if (method != TopUpMethod.AGENT_CASH) {
+        throw new AccessDeniedException("Agents may only top up using AGENT_CASH");
+      }
+      if (targetUserId == null) {
+        throw new IllegalArgumentException("targetUserId is required for AGENT_CASH top-ups");
+      }
+      return targetUserId;
+    }
+    throw new AccessDeniedException("Only customers and agents may perform wallet top-ups");
+  }
+
+  private static String topUpReason(TopUpMethod method) {
+    return "Wallet top-up via " + method.name();
+  }
+
+  private static boolean matchesTopUp(LedgerEntry existing, BigDecimal amount, TopUpMethod method) {
+    return existing.amount().compareTo(amount) == 0
+        && topUpReason(method).equals(existing.reason());
+  }
+
+  private static String deriveTopUpReference(UUID actorId, String idempotencyKey) {
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      String scopedKey = actorId + ":" + idempotencyKey;
+      byte[] hash = digest.digest(scopedKey.getBytes(StandardCharsets.UTF_8));
+      return "TOPUP:" + HexFormat.of().formatHex(hash).substring(0, 58);
+    } catch (NoSuchAlgorithmException ex) {
+      throw new IllegalStateException("SHA-256 unavailable", ex);
+    }
   }
 
   @Override

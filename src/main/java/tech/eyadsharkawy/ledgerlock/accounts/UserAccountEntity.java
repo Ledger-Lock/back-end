@@ -85,6 +85,19 @@ class UserAccountEntity {
         id, role, verificationLevel, active, manuallyBlocked, velocityBlockedUntil);
   }
 
+  AccountDetails toAccountDetails() {
+    return new AccountDetails(
+        id,
+        role,
+        verificationLevel,
+        active,
+        manuallyBlocked,
+        velocityBlockedUntil,
+        fullName,
+        email,
+        phoneNumber);
+  }
+
   void setManualBlock(boolean blocked) {
     manuallyBlocked = blocked;
   }

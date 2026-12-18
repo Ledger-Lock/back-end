@@ -26,6 +26,9 @@ public interface AccountsService {
   /** Returns account data needed for authorization and fraud evaluation. */
   AccountProfile getAccount(UUID userId);
 
+  /** Returns full non-sensitive account details including profile contact fields. */
+  AccountDetails getAccountDetails(UUID userId);
+
   /** Locks and returns the account row for serialized risk evaluation or commission updates. */
   AccountProfile lockAccount(UUID userId);
 
@@ -40,6 +43,10 @@ public interface AccountsService {
 
   /** Appends a top-up movement to the wallet and records its audit entry. */
   LedgerEntry creditTopUp(UUID userId, BigDecimal amount, String reference, String reason);
+
+  /** Executes an idempotent wallet top-up for a customer or via an agent cash deposit. */
+  LedgerEntry topUp(
+      UUID targetUserId, BigDecimal amount, TopUpMethod method, String idempotencyKey);
 
   /** Credits a customer wallet through a compensating refund movement. */
   LedgerEntry creditRefund(UUID userId, BigDecimal amount, String reference, String reason);
