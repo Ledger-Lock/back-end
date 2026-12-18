@@ -17,6 +17,9 @@ import tech.eyadsharkawy.ledgerlock.fees.FeeConfigDtos.UpsertPromotionRequest;
 @Service
 class RuntimeFeeConfigService implements FeePolicyProvider, PromotionService {
 
+  private static final String SOURCE_DATABASE = "DATABASE";
+  private static final String ENTITY_PROMOTION = "PROMOTION";
+
   private final FeePolicy defaultPolicy;
   private final List<Promotion> configuredPromotions;
   private final FeeRuleRepository feeRuleRepository;
@@ -95,7 +98,11 @@ class RuntimeFeeConfigService implements FeePolicyProvider, PromotionService {
     for (PromotionEntity entity : promotionRepository.findAllByOrderByStartsAtAsc()) {
       result.add(
           new PromotionView(
-              entity.id(), entity.billerCode(), entity.startsAt(), entity.endsAt(), "DATABASE"));
+              entity.id(),
+              entity.billerCode(),
+              entity.startsAt(),
+              entity.endsAt(),
+              SOURCE_DATABASE));
     }
     return List.copyOf(result);
   }
@@ -108,9 +115,9 @@ class RuntimeFeeConfigService implements FeePolicyProvider, PromotionService {
         PromotionEntity.create(id, request.billerCode(), request.startsAt(), request.endsAt(), now);
     PromotionEntity saved = promotionRepository.save(entity);
     auditService.log(
-        "PROMOTION_CREATED", "PROMOTION", saved.id().toString(), request.reason().trim());
+        "PROMOTION_CREATED", ENTITY_PROMOTION, saved.id().toString(), request.reason().trim());
     return new PromotionView(
-        saved.id(), saved.billerCode(), saved.startsAt(), saved.endsAt(), "DATABASE");
+        saved.id(), saved.billerCode(), saved.startsAt(), saved.endsAt(), SOURCE_DATABASE);
   }
 
   @Transactional
@@ -122,9 +129,9 @@ class RuntimeFeeConfigService implements FeePolicyProvider, PromotionService {
     entity.update(request.billerCode(), request.startsAt(), request.endsAt(), Instant.now(clock));
     PromotionEntity saved = promotionRepository.save(entity);
     auditService.log(
-        "PROMOTION_UPDATED", "PROMOTION", saved.id().toString(), request.reason().trim());
+        "PROMOTION_UPDATED", ENTITY_PROMOTION, saved.id().toString(), request.reason().trim());
     return new PromotionView(
-        saved.id(), saved.billerCode(), saved.startsAt(), saved.endsAt(), "DATABASE");
+        saved.id(), saved.billerCode(), saved.startsAt(), saved.endsAt(), SOURCE_DATABASE);
   }
 
   @Transactional
@@ -137,6 +144,6 @@ class RuntimeFeeConfigService implements FeePolicyProvider, PromotionService {
             .findById(promotionId)
             .orElseThrow(() -> new FeePromotionNotFoundException(promotionId));
     promotionRepository.delete(entity);
-    auditService.log("PROMOTION_DELETED", "PROMOTION", promotionId.toString(), reason.trim());
+    auditService.log("PROMOTION_DELETED", ENTITY_PROMOTION, promotionId.toString(), reason.trim());
   }
 }

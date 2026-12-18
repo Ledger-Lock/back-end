@@ -111,11 +111,7 @@ class RuntimeFeeConfigServiceTest {
                 "AQUACO", NOW.minusSeconds(60), NOW.plusSeconds(3600), "Winter promo"));
     assertEquals("AQUACO", created.billerCode());
     verify(auditService)
-        .log(
-            eq("PROMOTION_CREATED"),
-            eq("PROMOTION"),
-            eq(created.id().toString()),
-            eq("Winter promo"));
+        .log("PROMOTION_CREATED", "PROMOTION", created.id().toString(), "Winter promo");
 
     PromotionEntity stored =
         PromotionEntity.create(
@@ -128,11 +124,7 @@ class RuntimeFeeConfigServiceTest {
     service.deletePromotion(created.id(), "Promo ended early");
     verify(promotionRepository).delete(stored);
     verify(auditService)
-        .log(
-            eq("PROMOTION_DELETED"),
-            eq("PROMOTION"),
-            eq(created.id().toString()),
-            eq("Promo ended early"));
+        .log("PROMOTION_DELETED", "PROMOTION", created.id().toString(), "Promo ended early");
   }
 
   private static FeeProperties defaultFeeProperties() {

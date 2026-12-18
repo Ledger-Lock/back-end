@@ -29,8 +29,8 @@ public final class FeeConfigDtos {
     /** Validates and normalizes all fee policy values. */
     public FeePolicy {
       fixedFee = normalizeMoney(fixedFee, "fixedFee");
-      agentCommissionRate = validateRate(agentCommissionRate, "agentCommissionRate");
-      mobilePercentageRate = validateRate(mobilePercentageRate, "mobilePercentageRate");
+      validateRate(agentCommissionRate, "agentCommissionRate");
+      validateRate(mobilePercentageRate, "mobilePercentageRate");
       mobileMinimumFee = normalizeMoney(mobileMinimumFee, "mobileMinimumFee");
       internetTierThreshold = normalizeMoney(internetTierThreshold, "internetTierThreshold");
       internetLowTierFee = normalizeMoney(internetLowTierFee, "internetLowTierFee");
@@ -61,13 +61,12 @@ public final class FeeConfigDtos {
       return scaled;
     }
 
-    private static BigDecimal validateRate(BigDecimal value, String name) {
+    private static void validateRate(BigDecimal value, String name) {
       if (value == null
           || value.compareTo(BigDecimal.ZERO) <= 0
           || value.compareTo(BigDecimal.ONE) > 0) {
         throw new IllegalArgumentException(name + " must be greater than 0 and at most 1");
       }
-      return value;
     }
   }
 
