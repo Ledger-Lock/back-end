@@ -8,12 +8,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tech.eyadsharkawy.ledgerlock.security.SecurityActorProvider;
@@ -28,6 +30,13 @@ class AdminRuntimeConfigAndDashboardIntegrationTests {
   @Autowired private MockMvc mvc;
   @Autowired private TestAuth auth;
   @Autowired private ObjectMapper objectMapper;
+  @Autowired private JdbcTemplate jdbcTemplate;
+
+  @AfterEach
+  void resetRuntimeConfigOverrides() {
+    jdbcTemplate.update("DELETE FROM fee_rules");
+    jdbcTemplate.update("DELETE FROM fraud_limits");
+  }
 
   @Test
   void adminCanManageRuntimeConfigAndViewDailyTotalsWhileNonAdminIsForbidden() throws Exception {
