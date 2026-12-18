@@ -19,7 +19,12 @@ class AccountsExceptionHandler {
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
   ResponseEntity<Map<String, String>> handleValidation() {
-    return ResponseEntity.badRequest().body(Map.of(ERROR_KEY, "Invalid registration request"));
+    return ResponseEntity.badRequest().body(Map.of(ERROR_KEY, "Invalid request"));
+  }
+
+  @ExceptionHandler(InvalidCredentialsException.class)
+  ResponseEntity<Map<String, String>> handleInvalidCredentials(InvalidCredentialsException ex) {
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(ERROR_KEY, ex.getMessage()));
   }
 
   @ExceptionHandler(InvalidCredentialsException.class)

@@ -7,12 +7,16 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -55,6 +59,8 @@ class SecurityConfiguration {
     return NimbusJwtDecoder.withSecretKey(jwtSigningKey).macAlgorithm(MacAlgorithm.HS256).build();
   }
 
+  // Stateless Bearer-JWT API (SessionCreationPolicy.STATELESS, no session cookies): CSRF is N/A.
+  @SuppressWarnings("java:S4502")
   @Bean
   SecurityFilterChain securityFilterChain(
       HttpSecurity http,
@@ -86,6 +92,8 @@ class SecurityConfiguration {
                         "/",
                         "/mock/**")
                     .permitAll()
+                    .requestMatchers("/api/v1/admin/**")
+                    .hasRole("ADMIN")
                     .anyRequest()
                     .authenticated())
         .oauth2ResourceServer(
@@ -115,11 +123,27 @@ class SecurityConfiguration {
   }
 
   private static AbstractAuthenticationToken convertJwt(Jwt jwt) {
+  @Bean
+  @ConditionalOnBean(DevActorHeaderFilter.class)
+  FilterRegistrationBean<DevActorHeaderFilter> disableDevActorServletRegistration(
+      DevActorHeaderFilter filter) {
+    FilterRegistrationBean<DevActorHeaderFilter> registration =
+        new FilterRegistrationBean<>(filter);
+    registration.setEnabled(false);
+    return registration;
+  }
+
+  private static AbstractAuthenticationToken convertJwt(Jwt jwt) {
+    String subject = jwt.getSubject();
+    if (subject == null || subject.isBlank()) {
+      throw new BadCredentialsException("JWT subject claim is required");
+    }
     String role = jwt.getClaimAsString("role");
     List<SimpleGrantedAuthority> authorities =
         role == null || role.isBlank()
             ? List.of()
             : List.of(new SimpleGrantedAuthority("ROLE_" + role));
     return new UsernamePasswordAuthenticationToken(jwt.getSubject(), jwt, authorities);
+    return new UsernamePasswordAuthenticationToken(subject, jwt, authorities);
   }
 }

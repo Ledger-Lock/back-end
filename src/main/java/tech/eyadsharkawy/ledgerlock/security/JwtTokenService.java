@@ -1,6 +1,7 @@
 package tech.eyadsharkawy.ledgerlock.security;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -51,5 +52,6 @@ public class JwtTokenService {
             .build();
     String token = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
     return new IssuedToken(token, properties.ttl().toSeconds());
+    return new IssuedToken(token, Math.max(0L, Duration.between(issuedAt, expiresAt).toSeconds()));
   }
 }
