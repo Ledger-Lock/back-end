@@ -34,6 +34,7 @@ class BillerCatalogController {
   private static final String EXAMPLE_BILLER_CODE = "ELECTROCO";
   private static final String DESC_VALIDATION_ERROR = "Invalid request payload or validation error";
   private static final String DESC_BILLER_NOT_FOUND = "Biller not found";
+  private static final String DESC_ADMIN_REQUIRED = "ADMIN role required";
 
   private final BillerCatalogService service;
 
@@ -92,6 +93,13 @@ class BillerCatalogController {
       summary = "List all billers (admin)",
       description = "Returns all billers in the catalog, including disabled billers and services.")
   @ApiResponse(responseCode = "200", description = "All billers retrieved")
+  @ApiResponse(
+      responseCode = "403",
+      description = DESC_ADMIN_REQUIRED,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   List<BillerDto> listAll() {
     return service.listAll();
   }
@@ -102,6 +110,13 @@ class BillerCatalogController {
       description =
           "Returns full catalog details for any biller by code, regardless of active status.")
   @ApiResponse(responseCode = "200", description = "Biller retrieved")
+  @ApiResponse(
+      responseCode = "403",
+      description = DESC_ADMIN_REQUIRED,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   @ApiResponse(
       responseCode = "404",
       description = DESC_BILLER_NOT_FOUND,
@@ -128,6 +143,13 @@ class BillerCatalogController {
           @Content(
               mediaType = MEDIA_PROBLEM_JSON,
               schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
+      responseCode = "403",
+      description = DESC_ADMIN_REQUIRED,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   BillerDto create(@Valid @RequestBody BillerUpsert request) {
     return service.create(request);
   }
@@ -140,6 +162,13 @@ class BillerCatalogController {
   @ApiResponse(
       responseCode = "400",
       description = DESC_VALIDATION_ERROR,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
+      responseCode = "403",
+      description = DESC_ADMIN_REQUIRED,
       content =
           @Content(
               mediaType = MEDIA_PROBLEM_JSON,
@@ -164,6 +193,13 @@ class BillerCatalogController {
       description = "Marks a biller as active so it appears in public catalog queries.")
   @ApiResponse(responseCode = "200", description = "Biller enabled")
   @ApiResponse(
+      responseCode = "403",
+      description = DESC_ADMIN_REQUIRED,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
       responseCode = "404",
       description = DESC_BILLER_NOT_FOUND,
       content =
@@ -181,6 +217,13 @@ class BillerCatalogController {
       summary = "Disable biller",
       description = "Marks a biller as inactive and hides it from public catalog queries.")
   @ApiResponse(responseCode = "200", description = "Biller disabled")
+  @ApiResponse(
+      responseCode = "403",
+      description = DESC_ADMIN_REQUIRED,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   @ApiResponse(
       responseCode = "404",
       description = DESC_BILLER_NOT_FOUND,
@@ -208,6 +251,13 @@ class BillerCatalogController {
               mediaType = MEDIA_PROBLEM_JSON,
               schema = @Schema(implementation = ProblemDetail.class)))
   @ApiResponse(
+      responseCode = "403",
+      description = DESC_ADMIN_REQUIRED,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
       responseCode = "404",
       description = DESC_BILLER_NOT_FOUND,
       content =
@@ -229,6 +279,13 @@ class BillerCatalogController {
   @ApiResponse(
       responseCode = "400",
       description = DESC_VALIDATION_ERROR,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
+      responseCode = "403",
+      description = DESC_ADMIN_REQUIRED,
       content =
           @Content(
               mediaType = MEDIA_PROBLEM_JSON,

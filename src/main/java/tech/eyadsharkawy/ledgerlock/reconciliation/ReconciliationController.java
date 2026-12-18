@@ -95,9 +95,22 @@ class ReconciliationController {
       summary = "List reconciliation reports",
       description = "Lists persisted reconciliation reports with optional biller and date filters.")
   @ApiResponse(responseCode = "200", description = "Reconciliation reports retrieved")
+  @ApiResponse(
+      responseCode = "403",
+      description = "SUPPORT or ADMIN role required",
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   List<ReconciliationReportView> list(
-      @RequestParam(required = false) String billerCode,
-      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+      @Parameter(description = "Optional biller code filter", example = "ELECTROCO")
+          @RequestParam(required = false)
+          String billerCode,
+      @Parameter(
+              description = "Optional settlement date filter (YYYY-MM-DD)",
+              example = "2026-12-17")
+          @RequestParam(required = false)
+          @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
           LocalDate settlementDate) {
     return service.listReports(billerCode, settlementDate);
   }
@@ -108,13 +121,21 @@ class ReconciliationController {
       description = "Returns a single persisted reconciliation report and its discrepancies.")
   @ApiResponse(responseCode = "200", description = "Reconciliation report retrieved")
   @ApiResponse(
+      responseCode = "403",
+      description = "SUPPORT or ADMIN role required",
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
       responseCode = "404",
       description = "Reconciliation report not found",
       content =
           @Content(
               mediaType = MEDIA_PROBLEM_JSON,
               schema = @Schema(implementation = ProblemDetail.class)))
-  ReconciliationReportView get(@PathVariable UUID id) {
+  ReconciliationReportView get(
+      @Parameter(description = "Reconciliation report UUID") @PathVariable UUID id) {
     return service.getReport(id);
   }
 }
