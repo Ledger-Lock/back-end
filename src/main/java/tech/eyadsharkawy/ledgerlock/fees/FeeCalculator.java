@@ -15,10 +15,20 @@ public final class FeeCalculator {
   private static final BigDecimal ZERO_EGP =
       BigDecimal.ZERO.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
 
-  private final Map<ServiceCategory, FeeStrategy> strategies;
+  private final FeePolicyProvider policyProvider;
+  private final Map<ServiceCategory, FeeStrategy> staticStrategies;
   private final PromotionService promotionService;
-  private final BigDecimal agentCommissionRate;
+  private final BigDecimal staticAgentCommissionRate;
   private final Clock clock;
+
+  FeeCalculator(FeePolicyProvider policyProvider, PromotionService promotionService, Clock clock) {
+    this.policyProvider = Objects.requireNonNull(policyProvider, "policyProvider must not be null");
+    this.promotionService =
+        Objects.requireNonNull(promotionService, "promotionService must not be null");
+    this.clock = Objects.requireNonNull(clock, "clock must not be null");
+    this.staticStrategies = Map.of();
+    this.staticAgentCommissionRate = null;
+  }
 
   FeeCalculator(
       List<FeeStrategy> strategies,
@@ -26,6 +36,7 @@ public final class FeeCalculator {
       BigDecimal agentCommissionRate,
       Clock clock) {
     Objects.requireNonNull(strategies, "strategies must not be null");
+    this.policyProvider = null;
     this.promotionService =
         Objects.requireNonNull(promotionService, "promotionService must not be null");
     if (agentCommissionRate == null
@@ -34,7 +45,7 @@ public final class FeeCalculator {
       throw new IllegalArgumentException(
           "agentCommissionRate must be greater than 0 and at most 1");
     }
-    this.agentCommissionRate = agentCommissionRate;
+    this.staticAgentCommissionRate = agentCommissionRate;
     this.clock = Objects.requireNonNull(clock, "clock must not be null");
     Map<ServiceCategory, FeeStrategy> strategyByCategory = new EnumMap<>(ServiceCategory.class);
     for (FeeStrategy strategy : strategies) {
@@ -44,7 +55,7 @@ public final class FeeCalculator {
         }
       }
     }
-    this.strategies = Map.copyOf(strategyByCategory);
+    this.staticStrategies = Map.copyOf(strategyByCategory);
   }
 
   /** Returns the bill, fee, total, and promotion status for a customer payment. */
@@ -66,19 +77,36 @@ public final class FeeCalculator {
       throw new IllegalArgumentException("billAmount must be positive");
     }
 
-    FeeStrategy strategy = strategyFor(category);
+    FeeConfigDtos.FeePolicy activePolicy =
+        policyProvider != null ? policyProvider.currentPolicy() : null;
+    FeeStrategy strategy = strategyFor(category, activePolicy);
+    BigDecimal commissionRate =
+        activePolicy != null ? activePolicy.agentCommissionRate() : staticAgentCommissionRate;
     boolean promotionApplied =
         promotionService.hasActivePromotion(billerCode.trim(), clock.instant());
     BigDecimal serviceFee = promotionApplied ? ZERO_EGP : strategy.calculate(normalizedBillAmount);
     BigDecimal agentCommission =
         isAgent && !promotionApplied
-            ? serviceFee.multiply(agentCommissionRate).setScale(MONEY_SCALE, RoundingMode.HALF_UP)
+            ? serviceFee.multiply(commissionRate).setScale(MONEY_SCALE, RoundingMode.HALF_UP)
             : ZERO_EGP;
     return new FeeBreakdown(normalizedBillAmount, serviceFee, agentCommission, promotionApplied);
   }
 
-  private FeeStrategy strategyFor(ServiceCategory category) {
-    FeeStrategy strategy = strategies.get(category);
+  private FeeStrategy strategyFor(ServiceCategory category, FeeConfigDtos.FeePolicy policy) {
+    if (policy != null) {
+      return switch (category) {
+        case ELECTRICITY, WATER -> new FixedFeeStrategy(policy.fixedFee());
+        case MOBILE_TOPUP ->
+            new PercentageWithMinimumFeeStrategy(
+                policy.mobilePercentageRate(), policy.mobileMinimumFee());
+        case INTERNET ->
+            new TieredInternetFeeStrategy(
+                policy.internetTierThreshold(),
+                policy.internetLowTierFee(),
+                policy.internetHighTierFee());
+      };
+    }
+    FeeStrategy strategy = staticStrategies.get(category);
     if (strategy == null) {
       throw new IllegalArgumentException("No fee strategy configured for " + category);
     }

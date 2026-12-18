@@ -154,4 +154,26 @@ public final class PaymentDtos {
       PaymentStatus status,
       String billerTransactionId,
       Instant createdAt) {}
+
+  /** Summary row returned by paginated payment listing. */
+  @Schema(description = "Summary of a payment for queue and history views.")
+  public record PaymentSummary(
+      UUID id,
+      String paymentReference,
+      UUID payerUserId,
+      UUID initiatedByUserId,
+      String billerCode,
+      ServiceCategory serviceCategory,
+      String customerIdentifier,
+      BigDecimal billAmount,
+      BigDecimal serviceFee,
+      BigDecimal totalAmount,
+      PaymentStatus status,
+      Instant createdAt,
+      Instant updatedAt) {}
+
+  /** Paginated list of payment summaries. */
+  @Schema(description = "Paginated payment list response.")
+  public record PagedPaymentsResponse(
+      List<PaymentSummary> items, int page, int size, long totalElements, int totalPages) {}
 }

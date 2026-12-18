@@ -25,7 +25,7 @@ backend must guarantee strict financial correctness:
 |:----------------------------------------------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **Customer (Basic & Verified)**                           | Tops up their EGP wallet, checks bill balances, pays utility bills, views transaction history, and receives payment receipts or failure notifications.                                                                                                                                         |
 | **Retail Agent**                                          | Initiates bill payments on behalf of walk-in customers through a LedgerLock terminal and earns a 40% commission on the service fee upon payment completion.                                                                                                                                    |
-| **System Administrator**                                  | Configures active/disabled billers and services; planned/deferred (`FR-24`, `FR-28`): runtime updates to fee rules, promotion periods, and transaction limits, and viewing daily financial totals. |
+| **System Administrator**                                  | Configures active/disabled billers and services, updates runtime fee rules, promotion periods, and fraud limits (`FR-24`), and views daily financial totals (`FR-28`). |
 | **Customer Support Employee**                             | Searches payments by unique reference to inspect full state history, blocks/unblocks suspicious accounts, reviews nightly reconciliation discrepancies, and approves manual refund requests.                                                                                                   |
 | **External Billers (ElectroCo, AquaCo, TopUpNet, NetCo)** | Utility companies that expose bill inquiry and payment interfaces across heterogeneous protocols and provide daily settlement files for reconciliation.                                                                                                                                        |
 | **Engineering & DevOps Team**                             | Maintains the modular monolith in `ledger-lock/back-end`, enforces code quality gates via Spotless, Checkstyle, and SonarQube, maintains test coverage and automated Oracle server deployments via GitHub Actions CI/CD, and evolves notifications/reconciliation into event-driven consumers. |
@@ -162,15 +162,14 @@ backend must guarantee strict financial correctness:
     - **Given** a payment transitioning to `COMPLETED` or `FAILED`/`REFUNDED`, **When** the domain event is published,
       **Then** the notification module dispatches both an SMS and a push notification containing the payment reference
       and outcome.
-- **FR-23 [Should] Notification Retries:** As a reliable messaging service, I want failed SMS or push deliveries
-  retried up to 3 times before marking them `UNDELIVERED` without rolling back the payment. (`EMAIL` is defined in
-  `NotificationChannel` and the database schema constraint, but no email dispatcher is active.)
+- **FR-23 [Should] Notification Retries:** As a reliable messaging service, I want failed SMS, push, or email deliveries
+  retried up to 3 times before marking them `UNDELIVERED` without rolling back the payment. (`SimulatedSmsDispatcher`,
+  `SimulatedPushDispatcher`, and `SimulatedEmailDispatcher` are active.)
     - **Given** a simulated SMS or push gateway outage during payment completion, **When** dispatch fails 3 consecutive
       times, **Then** the notification status is recorded as `UNDELIVERED` while the payment remains `COMPLETED`.
-- **FR-24 [Should] Runtime Configuration Updates *(Not Implemented — Planned / Deferred)*:** As an admin, I want to
-  update fee values, promotion dates, and limits without redeploying the application. *(Current implementation: static
-  `@ConfigurationProperties` in `application.yaml`; no runtime admin configuration API or `fee_rules`/`promotions`
-  tables exist.)*
+- **FR-24 [Should] Runtime Configuration Updates:** As an admin, I want to
+  update fee values, promotion dates, and limits without redeploying the application via `/api/v1/admin/config/**`
+  backed by `fee_rules`, `promotions`, and `fraud_limits` tables with `application.yaml` defaults as fallback.
     - **Given** updated fee or limit parameters saved via the admin configuration API/database, **When** the next bill
       inquiry or fraud check runs, **Then** the new values take effect immediately without restarting the service.
 - **FR-25 [Must] Immutable Audit Log:** As a compliance officer, I want every money movement and admin configuration
@@ -191,9 +190,9 @@ backend must guarantee strict financial correctness:
       `REFUNDED` and compensating ledger entries credit the payer, reverse fee revenue, and recover agent commission.
     - **Given** a payment in any other state, **When** a refund is requested, **Then** the state machine rejects it and
       no financial ledger entries are posted.
-- **FR-28 [Could] Admin Daily Totals Dashboard *(Not Implemented — Planned / Deferred)*:** As an admin, I want to
-  view daily aggregated counts and amounts for payments, fees earned, commissions paid, and failures per biller.
-  *(Current implementation: no daily summary endpoint or aggregation service exists.)*
+- **FR-28 [Could] Admin Daily Totals Dashboard:** As an admin, I want to
+  view daily aggregated counts and amounts for payments, fees earned, commissions paid, and failures per biller via
+  `GET /api/v1/admin/dashboard/daily-totals`.
     - **Given** a target date, **When** the admin requests the daily summary endpoint, **Then** the system returns total
       payment volume, total fees earned, total agent commissions paid, and failure counts grouped by biller.
 

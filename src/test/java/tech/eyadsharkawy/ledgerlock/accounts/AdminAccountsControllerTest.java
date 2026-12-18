@@ -6,14 +6,18 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.web.servlet.MockMvc;
@@ -187,5 +191,38 @@ class AdminAccountsControllerTest {
                     """))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.error").value("Role ADMIN is required"));
+  }
+
+  @Test
+  void searchesAccountsWithQueryRoleAndPagination() throws Exception {
+    UUID userId = UUID.randomUUID();
+    AccountDetails details =
+        new AccountDetails(
+            userId,
+            AccountRole.CUSTOMER,
+            VerificationLevel.BASIC,
+            true,
+            false,
+            null,
+            "Alice Customer",
+            "alice@example.com",
+            "+201011112222");
+    when(accountsService.searchAccounts("alice", AccountRole.CUSTOMER, PageRequest.of(0, 10)))
+        .thenReturn(new PageImpl<>(List.of(details), PageRequest.of(0, 10), 1));
+
+    mockMvc
+        .perform(
+            get("/api/v1/admin/accounts")
+                .param("query", "alice")
+                .param("role", "CUSTOMER")
+                .param("page", "0")
+                .param("size", "10"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].id").value(userId.toString()))
+        .andExpect(jsonPath("$.items[0].email").value("alice@example.com"))
+        .andExpect(jsonPath("$.page").value(0))
+        .andExpect(jsonPath("$.size").value(10))
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.totalPages").value(1));
   }
 }

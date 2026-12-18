@@ -49,6 +49,9 @@ public interface AccountsService {
   /** Returns full non-sensitive account details including profile contact fields. */
   AccountDetails getAccountDetails(UUID userId);
 
+  /** Searches non-sensitive account profiles by optional query string and role. */
+  Page<AccountDetails> searchAccounts(String query, AccountRole role, Pageable pageable);
+
   /** Locks and returns the account row for serialized risk evaluation or commission updates. */
   AccountProfile lockAccount(UUID userId);
 

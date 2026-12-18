@@ -11,12 +11,18 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -39,9 +45,76 @@ class AdminAccountsController {
   private static final String DESC_NOT_FOUND = "Target account not found";
 
   private final AccountsService accountsService;
+  private final int defaultPageSize;
+  private final int maxPageSize;
 
   AdminAccountsController(AccountsService accountsService) {
     this.accountsService = accountsService;
+    this.defaultPageSize = 20;
+    this.maxPageSize = 100;
+  }
+
+  @Autowired
+  AdminAccountsController(AccountsService accountsService, WalletProperties walletProperties) {
+    this.accountsService = accountsService;
+    this.defaultPageSize = walletProperties.defaultPageSize();
+    this.maxPageSize = walletProperties.maxPageSize();
+  }
+
+  @GetMapping
+  @Operation(
+      summary = "Search and list accounts",
+      description =
+          "Returns a paginated list of user accounts filtered by optional substring query"
+              + " (fullName, email, phoneNumber) and role (SUPPORT or ADMIN).")
+  @ApiResponse(responseCode = "200", description = "Paged account directory retrieved")
+  @ApiResponse(
+      responseCode = "400",
+      description = "Invalid pagination or role parameter",
+      content =
+          @Content(
+              mediaType = MEDIA_JSON,
+              schema = @Schema(type = "object", example = "{\"error\":\"Invalid request\"}")))
+  @ApiResponse(
+      responseCode = "401",
+      description = DESC_UNAUTHORIZED,
+      content =
+          @Content(
+              mediaType = MEDIA_JSON,
+              schema = @Schema(type = "object", example = "{\"error\":\"Unauthorized\"}")))
+  @ApiResponse(
+      responseCode = "403",
+      description = DESC_FORBIDDEN_SUPPORT_OR_ADMIN,
+      content =
+          @Content(
+              mediaType = MEDIA_JSON,
+              schema = @Schema(type = "object", example = "{\"error\":\"Forbidden\"}")))
+  PagedAccountsResponse searchAccounts(
+      @Parameter(description = "Optional substring filter matching name, email, or phone")
+          @RequestParam(required = false)
+          String query,
+      @Parameter(description = "Optional account role filter") @RequestParam(required = false)
+          AccountRole role,
+      @Parameter(description = "Zero-based page index", example = "0")
+          @RequestParam(defaultValue = "0")
+          int page,
+      @Parameter(description = "Page size (1..100)", example = "20") @RequestParam(required = false)
+          Integer size) {
+    if (page < 0) {
+      throw new IllegalArgumentException("page must be non-negative");
+    }
+    int resolvedSize = size == null ? defaultPageSize : size;
+    if (resolvedSize < 1 || resolvedSize > maxPageSize) {
+      throw new IllegalArgumentException("size must be between 1 and " + maxPageSize);
+    }
+    Page<AccountDetails> result =
+        accountsService.searchAccounts(query, role, PageRequest.of(page, resolvedSize));
+    return new PagedAccountsResponse(
+        result.getContent(),
+        result.getNumber(),
+        result.getSize(),
+        result.getTotalElements(),
+        result.getTotalPages());
   }
 
   @PostMapping
@@ -315,4 +388,8 @@ class AdminAccountsController {
               description = "Non-blank audit reason recorded in audit_logs",
               example = "KYC documents verified by support")
           @NotBlank @Size(max = 500) String reason) {}
+
+  @Schema(description = "Paginated account directory response.")
+  record PagedAccountsResponse(
+      List<AccountDetails> items, int page, int size, long totalElements, int totalPages) {}
 }

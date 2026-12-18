@@ -266,6 +266,15 @@ class AccountsServiceImpl implements AccountsService {
   }
 
   @Override
+  @Transactional(readOnly = true)
+  public Page<AccountDetails> searchAccounts(String query, AccountRole role, Pageable pageable) {
+    String normalizedQuery = query == null ? "" : query.trim();
+    return accountRepository
+        .searchAccounts(normalizedQuery, role, pageable)
+        .map(UserAccountEntity::toAccountDetails);
+  }
+
+  @Override
   @Transactional
   public AccountProfile lockAccount(UUID userId) {
     return lockAccountEntity(userId).toProfile();

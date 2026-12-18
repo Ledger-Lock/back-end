@@ -1,15 +1,19 @@
 package tech.eyadsharkawy.ledgerlock.payment;
 
 import jakarta.persistence.LockModeType;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.PaymentSummary;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
 
 interface PaymentRepository extends JpaRepository<PaymentEntity, UUID> {
@@ -46,4 +50,70 @@ interface PaymentRepository extends JpaRepository<PaymentEntity, UUID> {
       @Param("billerCode") String billerCode,
       @Param("startInclusive") Instant startInclusive,
       @Param("endExclusive") Instant endExclusive);
+
+  @Query(
+      """
+      select new tech.eyadsharkawy.ledgerlock.payment.PaymentRepository$DailyPaymentProjection(
+          intent.billerCode,
+          payment.status,
+          payment.billAmount,
+          payment.serviceFee,
+          payment.agentCommission)
+      from PaymentEntity payment, PaymentIntentEntity intent
+      where intent.paymentId = payment.id
+        and payment.createdAt >= :startInclusive
+        and payment.createdAt < :endExclusive
+      """)
+  List<DailyPaymentProjection> findDailyPaymentProjections(
+      @Param("startInclusive") Instant startInclusive, @Param("endExclusive") Instant endExclusive);
+
+  record DailyPaymentProjection(
+      String billerCode,
+      PaymentStatus status,
+      BigDecimal billAmount,
+      BigDecimal serviceFee,
+      BigDecimal agentCommission) {}
+
+  @Query(
+      value =
+          """
+          select new tech.eyadsharkawy.ledgerlock.payment.PaymentDtos$PaymentSummary(
+              payment.id,
+              payment.paymentReference,
+              intent.payerUserId,
+              intent.initiatedByUserId,
+              intent.billerCode,
+              intent.serviceCategory,
+              intent.customerIdentifier,
+              payment.billAmount,
+              payment.serviceFee,
+              payment.totalAmount,
+              payment.status,
+              payment.createdAt,
+              payment.updatedAt)
+          from PaymentEntity payment, PaymentIntentEntity intent
+          where intent.paymentId = payment.id
+            and (:actorId is null
+                 or intent.payerUserId = :actorId
+                 or intent.initiatedByUserId = :actorId)
+            and (:status is null or payment.status = :status)
+            and (:billerCode = '' or upper(intent.billerCode) = :billerCode)
+          order by payment.createdAt desc, payment.id asc
+          """,
+      countQuery =
+          """
+          select count(payment)
+          from PaymentEntity payment, PaymentIntentEntity intent
+          where intent.paymentId = payment.id
+            and (:actorId is null
+                 or intent.payerUserId = :actorId
+                 or intent.initiatedByUserId = :actorId)
+            and (:status is null or payment.status = :status)
+            and (:billerCode = '' or upper(intent.billerCode) = :billerCode)
+          """)
+  Page<PaymentSummary> searchPayments(
+      @Param("actorId") UUID actorId,
+      @Param("status") PaymentStatus status,
+      @Param("billerCode") String billerCode,
+      Pageable pageable);
 }

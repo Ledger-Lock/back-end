@@ -3,6 +3,7 @@ package tech.eyadsharkawy.ledgerlock.fraud;
 import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
@@ -12,15 +13,23 @@ import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
 @Order(4)
 public final class DailyPaymentLimitRule implements FraudRule {
 
-  private final FraudProperties properties;
+  private final FraudPolicyProvider policyProvider;
 
   /** Creates the daily limit rule using validated application policy. */
   public DailyPaymentLimitRule(FraudProperties properties) {
-    this.properties = Objects.requireNonNull(properties, "properties must not be null");
+    Objects.requireNonNull(properties, "properties must not be null");
+    this.policyProvider = () -> properties;
+  }
+
+  /** Creates the daily limit rule using the runtime fraud policy provider. */
+  @Autowired
+  public DailyPaymentLimitRule(FraudPolicyProvider policyProvider) {
+    this.policyProvider = Objects.requireNonNull(policyProvider, "policyProvider must not be null");
   }
 
   @Override
   public Optional<FraudRejection> evaluate(PaymentRiskContext context) {
+    FraudProperties properties = policyProvider.currentPolicy();
     BigDecimal limit =
         context.verificationLevel() == VerificationLevel.VERIFIED
             ? properties.verifiedDailyLimit()
