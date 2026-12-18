@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
 import io.swagger.v3.oas.models.tags.Tag;
@@ -40,7 +41,16 @@ class OpenApiConfigTest {
     assertThat(openApi.getTags())
         .extracting(Tag::getName)
         .containsExactly(
-            "Biller Catalog", "Biller Integration", "Payments", "Notifications", "Reconciliation");
+            "Authentication",
+            "Accounts",
+            "Wallet",
+            "Biller Catalog",
+            "Biller Integration",
+            "Payments",
+            "Notifications",
+            "Reconciliation");
+
+    assertThat(openApi.getSecurity()).contains(new SecurityRequirement().addList("bearerAuth"));
 
     SecurityScheme bearerAuth = openApi.getComponents().getSecuritySchemes().get("bearerAuth");
     assertThat(bearerAuth).isNotNull();

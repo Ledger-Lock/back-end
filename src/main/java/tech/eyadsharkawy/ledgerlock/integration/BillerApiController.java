@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -187,6 +188,7 @@ class BillerApiController {
   }
 
   @PostMapping("/callbacks/topupnet")
+  @SecurityRequirements
   @Operation(
       summary = "Receive TopUpNet callback",
       description =

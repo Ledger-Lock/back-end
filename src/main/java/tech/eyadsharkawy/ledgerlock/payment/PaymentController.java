@@ -101,6 +101,13 @@ class PaymentController {
       responseCode = "202",
       description = "Payment accepted and awaiting async callback or UNKNOWN re-query")
   @ApiResponse(
+      responseCode = "400",
+      description = DESC_VALIDATION_ERROR,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
       responseCode = "403",
       description = DESC_FORBIDDEN,
       content =
@@ -164,6 +171,13 @@ class PaymentController {
           "Allows the payer of a COMPLETED payment to submit a refund request for support review.")
   @ApiResponse(responseCode = "200", description = "Refund request recorded")
   @ApiResponse(
+      responseCode = "400",
+      description = DESC_VALIDATION_ERROR,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(
       responseCode = "403",
       description = DESC_FORBIDDEN,
       content =
@@ -185,7 +199,10 @@ class PaymentController {
               mediaType = MEDIA_PROBLEM_JSON,
               schema = @Schema(implementation = ProblemDetail.class)))
   PaymentView requestRefund(
-      @PathVariable String reference, @Valid @RequestBody RefundReasonRequest request) {
+      @Parameter(description = "Unique payment reference", example = "LL-20261217-0001")
+          @PathVariable
+          String reference,
+      @Valid @RequestBody RefundReasonRequest request) {
     PaymentView existing = queryService.getPaymentView(reference);
     executionService.requestRefund(existing.id(), request.reason());
     return queryService.getPaymentView(reference);
@@ -198,6 +215,13 @@ class PaymentController {
           "Support action approving a REFUND_REQUESTED payment, crediting the payer wallet, and"
               + " reversing fee/commission postings.")
   @ApiResponse(responseCode = "200", description = "Refund approved and posted")
+  @ApiResponse(
+      responseCode = "400",
+      description = DESC_VALIDATION_ERROR,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   @ApiResponse(
       responseCode = "403",
       description = DESC_FORBIDDEN,
@@ -220,7 +244,10 @@ class PaymentController {
               mediaType = MEDIA_PROBLEM_JSON,
               schema = @Schema(implementation = ProblemDetail.class)))
   PaymentView approveRefund(
-      @PathVariable String reference, @Valid @RequestBody RefundReasonRequest request) {
+      @Parameter(description = "Unique payment reference", example = "LL-20261217-0001")
+          @PathVariable
+          String reference,
+      @Valid @RequestBody RefundReasonRequest request) {
     PaymentView existing = queryService.getPaymentView(reference);
     executionService.refundCompleted(existing.id(), request.reason());
     return queryService.getPaymentView(reference);
@@ -232,6 +259,13 @@ class PaymentController {
       description =
           "Support action rejecting a REFUND_REQUESTED payment and returning it to COMPLETED.")
   @ApiResponse(responseCode = "200", description = "Refund request rejected")
+  @ApiResponse(
+      responseCode = "400",
+      description = DESC_VALIDATION_ERROR,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
   @ApiResponse(
       responseCode = "403",
       description = DESC_FORBIDDEN,
@@ -254,7 +288,10 @@ class PaymentController {
               mediaType = MEDIA_PROBLEM_JSON,
               schema = @Schema(implementation = ProblemDetail.class)))
   PaymentView rejectRefund(
-      @PathVariable String reference, @Valid @RequestBody RefundReasonRequest request) {
+      @Parameter(description = "Unique payment reference", example = "LL-20261217-0001")
+          @PathVariable
+          String reference,
+      @Valid @RequestBody RefundReasonRequest request) {
     PaymentView existing = queryService.getPaymentView(reference);
     executionService.rejectRefundRequest(existing.id(), request.reason());
     return queryService.getPaymentView(reference);
