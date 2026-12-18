@@ -46,6 +46,18 @@ Trigger `.github/workflows/perf-test.yml` (`Actions -> Performance Load Test (k6
 
 ## Recorded Run Status
 
+### GitHub Actions CI Verification (Native Linux)
+
+Verified on-demand `Performance Load Test (k6)` workflow execution (`run #50199427194`, `100 req/s` for `60s` with `5` warmup requests) against the optimized hot path:
+
+| Metric | Target | CI Run (`run #50199427194`) |
+|:-------|:-------|:----------------------------|
+| Total HTTP requests | 6,000 | 6,001 (`6,006` completed payments in PostgreSQL) |
+| Sustained throughput (60s) | 100 payments/sec | 100.00 req/s (`100.003 req/s`) |
+| Latency `p95` | `< 500 ms` | `70.79 ms` |
+| HTTP failure rate | `0%` | `0.00%` (`0`) |
+| Negative / mismatched / duplicate wallets | `0 / 0 / 0` | `0 / 0 / 0` |
+
 ### Local Windows Docker Desktop (WSL2) Verification
 
 Live 60-second k6 runs (`MOCK_BILLERS=true DEV_HEADER_AUTH=true`) validated zero-error execution and strict ledger invariants across all optimizations (Java 25 virtual threads, OSIV disabled, HikariCP pool `40`, `V8` index on `ledger_entries (payment_reference, created_at)`, `BillerCatalogService` detached rules cache, and 2-transaction payment execution):

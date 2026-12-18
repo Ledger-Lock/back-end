@@ -20,7 +20,11 @@ public class BillerHttpClientFactory {
 
   /** Builds a {@link RestClient} bound to {@code baseUrl} with isolated connect/read timeouts. */
   public RestClient create(String baseUrl) {
-    HttpClient http = HttpClient.newBuilder().connectTimeout(timeout).build();
+    HttpClient http =
+        HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(timeout)
+            .build();
     JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
     factory.setReadTimeout(timeout);
     return RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();

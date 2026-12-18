@@ -136,22 +136,29 @@ public class PaymentOrchestrationService {
                 resolvedFields,
                 payment.billAmount()));
 
-    applyBillerOutcome(payment.id(), billerResult);
-    return paymentQueryService.getPaymentView(payment.paymentReference());
+    return applyBillerOutcome(payment.id(), payment.paymentReference(), billerResult);
   }
 
-  private void applyBillerOutcome(UUID paymentId, BillerPaymentResult result) {
-    switch (result.status()) {
+  private PaymentView applyBillerOutcome(
+      UUID paymentId, String paymentReference, BillerPaymentResult result) {
+    return switch (result.status()) {
       case CONFIRMED ->
-          paymentExecutionService.complete(
+          paymentExecutionService.completeAndBuildView(
               paymentId, "Biller confirmed payment", result.billerReference());
-      case REFUSED ->
-          paymentExecutionService.fail(paymentId, formatReason(result, "Biller refused"));
-      case PENDING -> recordBillerReferenceIfPresent(paymentId, result);
-      case UNKNOWN ->
-          paymentExecutionService.markUnknown(paymentId, formatReason(result, "Biller timeout"));
+      case REFUSED -> {
+        paymentExecutionService.fail(paymentId, formatReason(result, "Biller refused"));
+        yield paymentQueryService.getPaymentView(paymentReference);
+      }
+      case PENDING -> {
+        recordBillerReferenceIfPresent(paymentId, result);
+        yield paymentQueryService.getPaymentView(paymentReference);
+      }
+      case UNKNOWN -> {
+        paymentExecutionService.markUnknown(paymentId, formatReason(result, "Biller timeout"));
+        yield paymentQueryService.getPaymentView(paymentReference);
+      }
       default -> throw new IllegalStateException("Unexpected biller status: " + result.status());
-    }
+    };
   }
 
   private void recordBillerReferenceIfPresent(UUID paymentId, BillerPaymentResult result) {

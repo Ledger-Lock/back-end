@@ -393,7 +393,7 @@ class AccountsServiceImpl implements AccountsService {
   @Override
   @Transactional
   public boolean tryPlaceHold(UUID userId, BigDecimal amount, String reference, String reason) {
-    requireActiveAccount(userId);
+    requireActiveAccountCached(userId);
     WalletEntity entity = lockWallet(userId);
     requireNoExistingMovement(entity.id(), reference, LedgerEntryType.HOLD, "Hold already exists");
     Wallet wallet = entity.toDomain();
@@ -696,6 +696,16 @@ class AccountsServiceImpl implements AccountsService {
     }
   }
 
+  private void requireActiveAccountCached(UUID userId) {
+    UserAccountEntity account =
+        accountRepository
+            .findById(userId)
+            .orElseThrow(() -> new NoSuchElementException(ACCOUNT_NOT_FOUND + userId));
+    if (!account.toProfile().active()) {
+      throw new IllegalStateException("Account is inactive: " + userId);
+    }
+  }
+
   private WalletEntity lockWallet(UUID userId) {
     return walletRepository
         .findByUserIdForUpdate(userId)
@@ -704,21 +714,27 @@ class AccountsServiceImpl implements AccountsService {
 
   private void requireHoldForSettlement(UUID walletId, String reference, BigDecimal amount) {
     Objects.requireNonNull(amount, "amount must not be null");
-    LedgerEntryEntity hold =
-        ledgerEntryRepository
-            .findByWalletIdAndPaymentReferenceAndType(walletId, reference, LedgerEntryType.HOLD)
-            .orElseThrow(
-                () ->
-                    new IllegalStateException(
-                        "Hold not found" + PAYMENT_REFERENCE_SUFFIX + reference));
+    List<LedgerEntryEntity> entries =
+        ledgerEntryRepository.findByWalletIdAndPaymentReference(walletId, reference);
+    LedgerEntryEntity hold = null;
+    for (LedgerEntryEntity entry : entries) {
+      if (entry.type() == LedgerEntryType.HOLD) {
+        hold = entry;
+      } else if (entry.type() == LedgerEntryType.RELEASE) {
+        throw new IllegalStateException(
+            "Hold already released" + PAYMENT_REFERENCE_SUFFIX + reference);
+      } else if (entry.type() == LedgerEntryType.CAPTURE) {
+        throw new IllegalStateException(
+            "Hold already captured" + PAYMENT_REFERENCE_SUFFIX + reference);
+      }
+    }
+    if (hold == null) {
+      throw new IllegalStateException("Hold not found" + PAYMENT_REFERENCE_SUFFIX + reference);
+    }
     if (hold.amount().compareTo(amount) != 0) {
       throw new IllegalArgumentException(
           "Settlement amount does not match original hold" + PAYMENT_REFERENCE_SUFFIX + reference);
     }
-    requireNoExistingMovement(
-        walletId, reference, LedgerEntryType.RELEASE, "Hold already released");
-    requireNoExistingMovement(
-        walletId, reference, LedgerEntryType.CAPTURE, "Hold already captured");
   }
 
   private void requireNoExistingMovement(
