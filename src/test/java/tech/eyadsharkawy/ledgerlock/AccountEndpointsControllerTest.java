@@ -176,12 +176,15 @@ class AccountEndpointsControllerTest {
   void activateAndDeactivateEndpointsEnforceRolesAndWriteAuditRecords() throws Exception {
     UUID customerId = UUID.randomUUID();
     UUID adminId = UUID.randomUUID();
+    UUID supportId = UUID.randomUUID();
     UUID unknownId = UUID.randomUUID();
     registerAsSystem(customerId, AccountRole.CUSTOMER);
     registerAsSystem(adminId, AccountRole.ADMIN);
+    registerAsSystem(supportId, AccountRole.SUPPORT);
 
     String customerToken = testAuth.bearer(customerId, "CUSTOMER");
     String adminToken = testAuth.bearer(adminId, "ADMIN");
+    String supportToken = testAuth.bearer(supportId, "SUPPORT");
 
     mvc.perform(
             post("/api/v1/admin/accounts/{userId}/deactivate", customerId)
@@ -190,6 +193,30 @@ class AccountEndpointsControllerTest {
                 .content("{\"reason\": \"Not allowed\"}"))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.error").isNotEmpty());
+
+    mvc.perform(
+            post("/api/v1/admin/accounts/{userId}/activate", customerId)
+                .header("Authorization", customerToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\": \"Not allowed\"}"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.error").isNotEmpty());
+
+    mvc.perform(
+            post("/api/v1/admin/accounts/{userId}/deactivate", customerId)
+                .header("Authorization", supportToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\": \"Support hold\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.active").value(false));
+
+    mvc.perform(
+            post("/api/v1/admin/accounts/{userId}/activate", customerId)
+                .header("Authorization", supportToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\": \"Support cleared\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.active").value(true));
 
     mvc.perform(
             post("/api/v1/admin/accounts/{userId}/deactivate", customerId)
@@ -253,6 +280,14 @@ class AccountEndpointsControllerTest {
                 .header("Authorization", customerToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"reason\": \"Self block\"}"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.error").isNotEmpty());
+
+    mvc.perform(
+            post("/api/v1/admin/accounts/{userId}/unblock", customerId)
+                .header("Authorization", customerToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\": \"Self unblock\"}"))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.error").isNotEmpty());
 

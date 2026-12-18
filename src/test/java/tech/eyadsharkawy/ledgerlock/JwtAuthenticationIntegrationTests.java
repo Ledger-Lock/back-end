@@ -20,7 +20,6 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import tech.eyadsharkawy.ledgerlock.accounts.AccountProfile;
 import tech.eyadsharkawy.ledgerlock.accounts.AccountRole;
 import tech.eyadsharkawy.ledgerlock.accounts.AccountsService;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
@@ -162,12 +161,6 @@ class JwtAuthenticationIntegrationTests {
         .andExpect(jsonPath("$.error").isNotEmpty());
 
     actorProvider.runAsSystem(
-        () -> {
-          AccountProfile created =
-              accountsService.registerAccount(
-                  customerId, AccountRole.CUSTOMER, VerificationLevel.BASIC);
-          return created;
-        });
         () ->
             accountsService.registerAccount(
                 customerId, AccountRole.CUSTOMER, VerificationLevel.BASIC));
