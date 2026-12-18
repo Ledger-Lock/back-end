@@ -20,7 +20,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import tech.eyadsharkawy.ledgerlock.integration.BillerContract.BillerPaymentRequest;
 import tech.eyadsharkawy.ledgerlock.integration.BillerContract.BillerPaymentResult;
 import tech.eyadsharkawy.ledgerlock.integration.BillerContract.InquiryRequest;
 import tech.eyadsharkawy.ledgerlock.integration.BillerContract.InquiryResult;
@@ -37,8 +36,7 @@ import tech.eyadsharkawy.ledgerlock.integration.topupnet.TopUpNetCallbackService
 @Tag(
     name = "Biller Integration",
     description =
-        "Execute bill inquiries, submit biller payments, receive async callbacks, and manage NetCo"
-            + " CSV batches.")
+        "Execute bill inquiries, receive async callbacks, and manage NetCo" + " CSV batches.")
 class BillerApiController {
 
   private static final String MEDIA_PROBLEM_JSON = "application/problem+json";
@@ -103,52 +101,6 @@ class BillerApiController {
               schema = @Schema(implementation = ProblemDetail.class)))
   InquiryResult inquire(@Valid @RequestBody InquiryRequest request) {
     return integration.inquire(request);
-  }
-
-  @PostMapping("/biller-payments")
-  @Operation(
-      summary = "Submit biller payment",
-      description =
-          "Validates inputs and amount bounds, then dispatches the payment to the target biller"
-              + " adapter.")
-  @ApiResponse(responseCode = "200", description = "Payment dispatched to biller")
-  @ApiResponse(
-      responseCode = "400",
-      description = "Invalid payment request, amount out of range, or field validation failure",
-      content =
-          @Content(
-              mediaType = MEDIA_PROBLEM_JSON,
-              schema = @Schema(implementation = ProblemDetail.class)))
-  @ApiResponse(
-      responseCode = "404",
-      description = DESC_BILLER_OR_SERVICE_NOT_FOUND,
-      content =
-          @Content(
-              mediaType = MEDIA_PROBLEM_JSON,
-              schema = @Schema(implementation = ProblemDetail.class)))
-  @ApiResponse(
-      responseCode = "422",
-      description = "Payment rejected by biller",
-      content =
-          @Content(
-              mediaType = MEDIA_PROBLEM_JSON,
-              schema = @Schema(implementation = ProblemDetail.class)))
-  @ApiResponse(
-      responseCode = "502",
-      description = DESC_BILLER_UNAVAILABLE,
-      content =
-          @Content(
-              mediaType = MEDIA_PROBLEM_JSON,
-              schema = @Schema(implementation = ProblemDetail.class)))
-  @ApiResponse(
-      responseCode = "504",
-      description = DESC_BILLER_TIMEOUT,
-      content =
-          @Content(
-              mediaType = MEDIA_PROBLEM_JSON,
-              schema = @Schema(implementation = ProblemDetail.class)))
-  BillerPaymentResult pay(@Valid @RequestBody BillerPaymentRequest request) {
-    return integration.pay(request);
   }
 
   @GetMapping("/biller-payments/{reference}")

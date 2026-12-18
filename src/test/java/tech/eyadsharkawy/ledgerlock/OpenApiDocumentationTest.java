@@ -140,8 +140,8 @@ class OpenApiDocumentationTest {
             .andExpect(
                 jsonPath("$.paths['/api/v1/inquiries'].post.summary", not(emptyOrNullString())))
             .andExpect(
-                jsonPath(
-                    "$.paths['/api/v1/biller-payments'].post.summary", not(emptyOrNullString())))
+                jsonPath("$.paths['/api/v1/payments'].post.summary", not(emptyOrNullString())))
+            .andExpect(jsonPath("$.paths['/api/v1/biller-payments'].post").doesNotExist())
             .andExpect(
                 jsonPath(
                     "$.paths['/api/v1/biller-payments/{reference}'].get.summary",
