@@ -61,6 +61,9 @@ ledgerlock:
     jwt:
       secret: ${JWT_SECRET:dev-only-insecure-jwt-secret-change-me-32-bytes}
       ttl: ${JWT_TTL:1h}
+  wallet:
+    default-page-size: 20
+    max-page-size: 100
   mock:
     enabled: ${MOCK_BILLERS:false}
     topup-callback-delay-ms: 300
