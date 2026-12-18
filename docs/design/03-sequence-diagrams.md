@@ -15,7 +15,7 @@ sequenceDiagram
     participant Adapter as BillerAdapter
     participant Events as ApplicationEventPublisher
 
-    Caller ->> Ctrl: POST /api/v1/payments<br/>(Idempotency-Key, billerCode, customerRef, billAmount)
+    Caller ->> Ctrl: POST /api/v1/payments<br/>(Idempotency-Key, payerUserId, billerCode, serviceCategory, billAmount, customerIdentifier)
     Ctrl ->> PaySvc: initiatePayment(command, actorId)
     PaySvc ->> PaySvc: Acquire transaction-scoped lock for idempotencyKey
     PaySvc ->> PaySvc: Load payment and compare request data
@@ -45,7 +45,7 @@ sequenceDiagram
             WalletRepo -->> PaySvc: Locked Wallet
             PaySvc ->> PaySvc: wallet.hold(totalAmount) -> LedgerEntry(HOLD)
             PaySvc ->> PaySvc: payment.transitionTo(FUNDS_HELD -> SENT_TO_BILLER)
-            PaySvc ->> Audit: record(actorId, "FUNDS_HELD", paymentRef)
+            PaySvc ->> Audit: log("FUNDS_HELD", "PAYMENT", paymentRef, reason)
 
             PaySvc ->> Adapter: pay(BillerPaymentRequest) [10s timeout]
 
@@ -58,7 +58,7 @@ sequenceDiagram
                     PaySvc ->> PaySvc: agentWallet.credit(agentCommission) -> LedgerEntry(AGENT_COMMISSION)
                 end
                 PaySvc ->> PaySvc: payment.transitionTo(COMPLETED)
-                PaySvc ->> Audit: record(actorId, "PAYMENT_COMPLETED", paymentRef)
+                PaySvc ->> Audit: log("PAYMENT_COMPLETED", "PAYMENT", paymentRef, reason)
                 PaySvc ->> Events: publishEvent(PaymentCompletedEvent)
                 PaySvc -->> Ctrl: 201 Created (PaymentResponse: COMPLETED)
             else Biller Refuses (4xx / Business Error)
@@ -66,12 +66,12 @@ sequenceDiagram
                 PaySvc ->> WalletRepo: findByUserIdForUpdate(payerUserId)
                 PaySvc ->> PaySvc: wallet.releaseHold(totalAmount) -> LedgerEntry(RELEASE)
                 PaySvc ->> PaySvc: payment.transitionTo(FAILED -> REFUNDED)
-                PaySvc ->> Audit: record(actorId, "PAYMENT_FAILED_REFUNDED", paymentRef)
+                PaySvc ->> Audit: log("PAYMENT_FAILED_REFUNDED", "PAYMENT", paymentRef, reason)
                 PaySvc ->> Events: publishEvent(PaymentFailedEvent)
-                PaySvc -->> Ctrl: 200 OK / 400 (PaymentResponse: REFUNDED)
+                PaySvc -->> Ctrl: 200 OK (PaymentView: REFUNDED)
             else Biller Timeout (> 10s)
                 PaySvc ->> PaySvc: payment.transitionTo(UNKNOWN), schedule retry (+1m)
-                PaySvc ->> Audit: record(actorId, "PAYMENT_UNKNOWN_TIMEOUT", paymentRef)
+                PaySvc ->> Audit: log("PAYMENT_UNKNOWN_TIMEOUT", "PAYMENT", paymentRef, reason)
                 PaySvc -->> Ctrl: 202 Accepted (PaymentResponse: UNKNOWN)
             end
         end
@@ -93,28 +93,28 @@ sequenceDiagram
     participant Audit as AuditService
 
     alt Asynchronous Webhook Arrives
-        Biller ->> Webhook: POST /api/v1/webhooks/billers/topupnet<br/>(paymentReference, status, billerTxId)
+        Biller ->> Webhook: POST /api/v1/callbacks/topupnet<br/>(paymentReference, status, billerTxId)
         Webhook ->> PaySvc: handleCallback(callbackPayload)
         PaySvc ->> PaySvc: Lock Payment row (PESSIMISTIC_WRITE)
         alt Payment already COMPLETED, REFUND_REQUESTED, or REFUNDED (Duplicate Callback)
-            PaySvc ->> Audit: record(SYSTEM, "DUPLICATE_CALLBACK_IGNORED", paymentRef)
+            PaySvc ->> Audit: log("DUPLICATE_CALLBACK_IGNORED", "PAYMENT", paymentRef, reason)
             PaySvc -->> Webhook: 200 OK (Idempotent Ack)
         else Payment in SENT_TO_BILLER or UNKNOWN
             PaySvc ->> WalletRepo: findByUserIdForUpdate(payerUserId)
             alt status == "SUCCESS"
                 PaySvc ->> PaySvc: wallet.captureHold(totalAmount) + LedgerEntry(CAPTURE)
                 PaySvc ->> PaySvc: payment.transitionTo(COMPLETED)
-                PaySvc ->> Audit: record(SYSTEM, "CALLBACK_COMPLETED", paymentRef)
+                PaySvc ->> Audit: log("CALLBACK_COMPLETED", "PAYMENT", paymentRef, reason)
             else status == "FAILED"
                 PaySvc ->> PaySvc: wallet.releaseHold(totalAmount) + LedgerEntry(RELEASE)
                 PaySvc ->> PaySvc: payment.transitionTo(FAILED -> REFUNDED)
-                PaySvc ->> Audit: record(SYSTEM, "CALLBACK_FAILED_REFUNDED", paymentRef)
+                PaySvc ->> Audit: log("CALLBACK_FAILED_REFUNDED", "PAYMENT", paymentRef, reason)
             end
             PaySvc -->> Webhook: 200 OK
         end
     else Scheduled Re-Query for UNKNOWN Payment
         Sched ->> PaySvc: requeryUnknownPayments()
-        PaySvc ->> Biller: adapter.checkStatus(paymentReference)
+        PaySvc ->> Biller: adapter.queryPayment(paymentReference)
         alt Biller Reports Confirmed
             PaySvc ->> PaySvc: Capture hold -> COMPLETED + Audit
         else Biller Reports Not Found / Failed
@@ -133,7 +133,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor Caller as Customer / Support / Biller
-    participant Ctrl as PaymentController / SupportController
+    participant Ctrl as PaymentController
     participant PaySvc as PaymentService
     participant WalletRepo as WalletRepository<br/>(PESSIMISTIC_WRITE)
     participant Audit as AuditService
@@ -154,20 +154,20 @@ sequenceDiagram
         PaySvc ->> PaySvc: Append LedgerEntry(RELEASE, amount=totalAmount, heldAfter=0)
         PaySvc ->> PaySvc: payment.transitionTo(FAILED, "Biller refused: INVALID_METER")
         PaySvc ->> PaySvc: payment.transitionTo(REFUNDED, "Hold released to wallet balance")
-        PaySvc ->> Audit: record(SYSTEM, "PAYMENT_REFUNDED_HOLD_RELEASED", paymentRef)
+        PaySvc ->> Audit: log("PAYMENT_REFUNDED_HOLD_RELEASED", "PAYMENT", paymentRef, reason)
         PaySvc ->> Events: publishEvent(PaymentFailedEvent(paymentRef, reason))
 
         Events ->> Notif: onPaymentFailed(event)
         Notif ->> Notif: Dispatch SMS & Push notification with failure reason
-        PaySvc -->> Ctrl: 400 Bad Request / PaymentResponse(status=REFUNDED, reason="INVALID_METER")
-        Ctrl -->> Caller: PaymentResponse (funds restored to availableBalance)
+        PaySvc -->> Ctrl: 200 OK (PaymentView: status=REFUNDED, reason="INVALID_METER")
+        Ctrl -->> Caller: PaymentView (funds restored to availableBalance)
 
     else Scenario B: Payer Requests Post-Completion Refund (FR-27)
         Caller ->> Ctrl: POST /api/v1/payments/{paymentRef}/refund-requests<br/>(reason)
         Ctrl ->> PaySvc: requestRefund(paymentRef, payerActorId, reason)
         PaySvc ->> PaySvc: Lock Payment (status must be COMPLETED; actor must be payer)
         PaySvc ->> PaySvc: payment.transitionTo(REFUND_REQUESTED, reason)
-        PaySvc ->> Audit: record(payerActorId, "PAYMENT_REFUND_REQUESTED", paymentRef)
+        PaySvc ->> Audit: log("PAYMENT_REFUND_REQUESTED", "PAYMENT", paymentRef, reason)
         Note over PaySvc, Audit: No money moves while a refund request is pending
 
         Caller ->> Ctrl: Support approves or rejects refund request<br/>(decisionReason)
@@ -176,7 +176,7 @@ sequenceDiagram
 
         alt Support rejects refund request
             PaySvc ->> PaySvc: payment.transitionTo(COMPLETED, decisionReason)
-            PaySvc ->> Audit: record(supportActorId, "PAYMENT_REFUND_REJECTED", paymentRef)
+            PaySvc ->> Audit: log("PAYMENT_REFUND_REJECTED", "PAYMENT", paymentRef, decisionReason)
             PaySvc -->> Ctrl: Refund rejected; payment remains COMPLETED
         else Support approves refund request
         Note over PaySvc, Audit: Atomic TX — Compensating Wallet Credit & State Transition
@@ -189,9 +189,10 @@ sequenceDiagram
             WalletRepo -->> PaySvc: Locked Agent Wallet
             PaySvc ->> PaySvc: agentWallet.debit(commissionAmount, COMMISSION_REVERSAL)
             PaySvc ->> PaySvc: Append LedgerEntry(COMMISSION_REVERSAL, amount=commissionAmount)
+            Note over PaySvc: If agent available balance is insufficient, record shortfall in agent_commission_recoveries
         end
         PaySvc ->> PaySvc: payment.transitionTo(REFUNDED, decisionReason)
-        PaySvc ->> Audit: record(supportActorId, "PAYMENT_REFUND_APPROVED", paymentRef)
+        PaySvc ->> Audit: log("PAYMENT_REFUND_APPROVED", "PAYMENT", paymentRef, decisionReason)
         PaySvc ->> Events: publishEvent(PaymentRefundedEvent(paymentRef))
 
         Events ->> Notif: onPaymentRefunded(event)

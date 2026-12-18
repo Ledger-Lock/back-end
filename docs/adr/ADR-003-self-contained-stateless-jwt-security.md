@@ -12,7 +12,7 @@ LedgerLock enforces role-based access control across `CUSTOMER`, `AGENT`, `SUPPO
 - Use self-contained Spring Security stateless JWT authentication backed by the local `users` table (`FR-29`) rather than an external IdP.
 - Centralize actor extraction and authorization checks in `SecurityActorProvider` (`requireActorId`, `requireRole`, `requireActorOrRole`).
 - Execute background settlement callbacks and scheduled `UNKNOWN` re-queries through `SecurityActorProvider.runAsSystem(...)`, which binds the seeded system actor UUID (`00000000-0000-0000-0000-000000000001`) for the scope of the operation and restores the previous `SecurityContext` in `finally`.
-- Provide an opt-in, non-production `DevActorHeaderFilter` (`@Profile("!prod")`, disabled by default via `ledgerlock.security.dev-header-auth-enabled=false`) solely to support local load testing before full JWT token issuance is wired.
+- Provide an opt-in, non-production `DevActorHeaderFilter` (`@Profile("!prod")`, disabled by default via `ledgerlock.security.dev-header-auth-enabled=false`) solely to support local development and load testing alongside the wired JWT authentication flow.
 
 ## Consequences
 
