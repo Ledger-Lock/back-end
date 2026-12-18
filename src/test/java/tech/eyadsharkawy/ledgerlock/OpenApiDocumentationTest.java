@@ -97,6 +97,9 @@ class OpenApiDocumentationTest {
                     "$.paths['/api/v1/accounts/me'].get.description", not(emptyOrNullString())))
             .andExpect(
                 jsonPath(
+                    "$.paths['/api/v1/admin/accounts'].post.summary", not(emptyOrNullString())))
+            .andExpect(
+                jsonPath(
                     "$.paths['/api/v1/admin/accounts/{userId}/verification-upgrade'].post.summary",
                     not(emptyOrNullString())))
             .andExpect(

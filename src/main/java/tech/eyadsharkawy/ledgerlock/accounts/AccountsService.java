@@ -3,6 +3,7 @@ package tech.eyadsharkawy.ledgerlock.accounts;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,6 +19,25 @@ public interface AccountsService {
 
   /** Self-registers a BASIC CUSTOMER account with a zero-balance EGP wallet and system audit. */
   AccountProfile registerCustomer(
+      String fullName, String email, String phoneNumber, String rawPassword);
+
+  /**
+   * Provisions a VERIFIED AGENT, SUPPORT, or ADMIN account with credentials, a zero-balance wallet,
+   * and an immutable audit log entry.
+   */
+  AccountDetails provisionAccount(
+      String fullName,
+      String email,
+      String phoneNumber,
+      String rawPassword,
+      AccountRole role,
+      String reason);
+
+  /**
+   * Bootstraps a default VERIFIED ADMIN account on startup if no credentialed ADMIN exists yet.
+   * Returns empty when a credentialed ADMIN is already present.
+   */
+  Optional<AccountProfile> bootstrapAdmin(
       String fullName, String email, String phoneNumber, String rawPassword);
 
   /** Authenticates an active account by case-insensitive email and raw password. */
