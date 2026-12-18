@@ -31,11 +31,6 @@ class SecurityConfigurationTest {
   void rejectsBlankOrShortJwtSecretAndNonPositiveTtl() {
     Duration oneHour = Duration.ofHours(1);
     Duration zero = Duration.ZERO;
-    String validSecret = "a-valid-32-byte-jwt-secret-key!!";
-
-    assertThrows(IllegalArgumentException.class, () -> new JwtProperties("  ", oneHour));
-    assertThrows(IllegalArgumentException.class, () -> new JwtProperties("too-short", oneHour));
-    assertThrows(IllegalArgumentException.class, () -> new JwtProperties(validSecret, zero));
     Duration negative = Duration.ofSeconds(-1);
     String validSecret = "a-valid-32-byte-jwt-secret-key!!";
 

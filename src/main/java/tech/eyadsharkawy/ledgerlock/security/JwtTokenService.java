@@ -51,7 +51,6 @@ public class JwtTokenService {
             .expiresAt(expiresAt)
             .build();
     String token = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
-    return new IssuedToken(token, properties.ttl().toSeconds());
     return new IssuedToken(token, Math.max(0L, Duration.between(issuedAt, expiresAt).toSeconds()));
   }
 }

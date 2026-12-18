@@ -27,11 +27,6 @@ class AccountsExceptionHandler {
     return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(ERROR_KEY, ex.getMessage()));
   }
 
-  @ExceptionHandler(InvalidCredentialsException.class)
-  ResponseEntity<Map<String, String>> handleInvalidCredentials(InvalidCredentialsException ex) {
-    return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", ex.getMessage()));
-  }
-
   @ExceptionHandler(DuplicateAccountException.class)
   ResponseEntity<Map<String, String>> handleDuplicateAccount(DuplicateAccountException ex) {
     return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(ERROR_KEY, ex.getMessage()));

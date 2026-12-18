@@ -58,7 +58,6 @@ class AuthController {
       @NotBlank @Size(max = 32) String phoneNumber,
       @NotBlank String password) {}
 
-  record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {}
   record LoginRequest(@NotBlank @Email @Size(max = 255) String email, @NotBlank String password) {}
 
   record LoginResponse(String accessToken, String tokenType, long expiresIn) {}

@@ -6,7 +6,6 @@ import java.util.List;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -122,7 +121,6 @@ class SecurityConfiguration {
     return http.build();
   }
 
-  private static AbstractAuthenticationToken convertJwt(Jwt jwt) {
   @Bean
   @ConditionalOnBean(DevActorHeaderFilter.class)
   FilterRegistrationBean<DevActorHeaderFilter> disableDevActorServletRegistration(
@@ -143,7 +141,6 @@ class SecurityConfiguration {
         role == null || role.isBlank()
             ? List.of()
             : List.of(new SimpleGrantedAuthority("ROLE_" + role));
-    return new UsernamePasswordAuthenticationToken(jwt.getSubject(), jwt, authorities);
     return new UsernamePasswordAuthenticationToken(subject, jwt, authorities);
   }
 }
