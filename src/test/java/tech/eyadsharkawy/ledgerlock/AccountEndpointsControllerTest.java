@@ -274,12 +274,21 @@ class AccountEndpointsControllerTest {
     String supportToken = testAuth.bearer(supportId, "SUPPORT");
     String adminToken = testAuth.bearer(adminId, "ADMIN");
 
-    // CUSTOMER and ADMIN both get 403 because service requires SUPPORT only
+    // CUSTOMER and ADMIN both get 403 because route/service requires SUPPORT only
     mvc.perform(
             post("/api/v1/admin/accounts/{userId}/block", customerId)
                 .header("Authorization", customerToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"reason\": \"Self block\"}"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.error").isNotEmpty());
+
+    // Filter-chain RBAC must reject unauthorized caller with 403 even on blank payload (not 400)
+    mvc.perform(
+            post("/api/v1/admin/accounts/{userId}/block", customerId)
+                .header("Authorization", customerToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\": \"   \"}"))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.error").isNotEmpty());
 

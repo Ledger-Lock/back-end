@@ -218,15 +218,10 @@ class WalletTopUpControllerTest {
 
   @Test
   void replayReturnsOriginalEntryAndConflictingReplayReturns409() throws Exception {
-    UUID agentId = UUID.randomUUID();
     UUID customer1 = UUID.randomUUID();
-    UUID customer2 = UUID.randomUUID();
-    registerAsSystem(agentId, AccountRole.AGENT);
     registerAsSystem(customer1, AccountRole.CUSTOMER);
-    registerAsSystem(customer2, AccountRole.CUSTOMER);
 
     String customer1Token = testAuth.bearer(customer1, "CUSTOMER");
-    String agentToken = testAuth.bearer(agentId, "AGENT");
     String key = "replay-key-" + UUID.randomUUID();
 
     MvcResult first =
@@ -290,11 +285,17 @@ class WalletTopUpControllerTest {
                         .formatted(key)))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.error").isNotEmpty());
+  }
 
-    // Different method -> 409
+  @Test
+  void customerTryingAgentCashMethodIsForbidden() throws Exception {
+    UUID customerId = UUID.randomUUID();
+    registerAsSystem(customerId, AccountRole.CUSTOMER);
+    String token = testAuth.bearer(customerId, "CUSTOMER");
+
     mvc.perform(
             post("/api/v1/wallets/top-ups")
-                .header("Authorization", customer1Token)
+                .header("Authorization", token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
@@ -304,8 +305,8 @@ class WalletTopUpControllerTest {
                       "idempotencyKey": "%s"
                     }
                     """
-                        .formatted(key)))
-        .andExpect(status().isConflict())
+                        .formatted("cust-agent-cash-" + UUID.randomUUID())))
+        .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.error").isNotEmpty());
   }
 
@@ -378,8 +379,7 @@ class WalletTopUpControllerTest {
             "SELECT available_balance FROM wallets WHERE user_id = ?",
             BigDecimal.class,
             customerId);
-    assertThat(walletAvailable).isEqualByComparingTo("300.00");
-    assertThat(walletAvailable).isEqualByComparingTo(ledgerSum);
+    assertThat(walletAvailable).isEqualByComparingTo("300.00").isEqualByComparingTo(ledgerSum);
   }
 
   @Test
@@ -596,6 +596,74 @@ class WalletTopUpControllerTest {
             paymentReference);
     assertThat(ledgerCount).isEqualTo(1);
     assertThat(auditCount).isEqualTo(1);
+  }
+
+  @Test
+  void concurrentAgentTopUpWithSameKeyForTwoCustomersCreditsOnlyOne() throws Exception {
+    UUID agentId = UUID.randomUUID();
+    UUID customer1 = UUID.randomUUID();
+    UUID customer2 = UUID.randomUUID();
+    registerAsSystem(agentId, AccountRole.AGENT);
+    registerAsSystem(customer1, AccountRole.CUSTOMER);
+    registerAsSystem(customer2, AccountRole.CUSTOMER);
+
+    String agentToken = testAuth.bearer(agentId, "AGENT");
+    String key = "concurrent-agent-cross-" + UUID.randomUUID();
+    List<UUID> targets = List.of(customer1, customer2);
+
+    CountDownLatch ready = new CountDownLatch(2);
+    CountDownLatch start = new CountDownLatch(1);
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    try {
+      List<Future<Integer>> futures = new ArrayList<>();
+      for (UUID target : targets) {
+        Callable<Integer> task =
+            () -> {
+              ready.countDown();
+              start.await();
+              return mvc.perform(
+                      post("/api/v1/wallets/top-ups")
+                          .header("Authorization", agentToken)
+                          .contentType(MediaType.APPLICATION_JSON)
+                          .content(
+                              """
+                              {
+                                "amount": 120.00,
+                                "method": "AGENT_CASH",
+                                "idempotencyKey": "%s",
+                                "targetUserId": "%s"
+                              }
+                              """
+                                  .formatted(key, target)))
+                  .andReturn()
+                  .getResponse()
+                  .getStatus();
+            };
+        futures.add(pool.submit(task));
+      }
+      ready.await();
+      start.countDown();
+
+      List<Integer> statuses = new ArrayList<>();
+      for (Future<Integer> future : futures) {
+        statuses.add(future.get());
+      }
+      assertThat(statuses).containsExactlyInAnyOrder(200, 409);
+    } finally {
+      pool.shutdownNow();
+    }
+
+    Integer totalEntries =
+        jdbcTemplate.queryForObject(
+            """
+            SELECT COUNT(*) FROM ledger_entries
+            WHERE entry_type = 'TOP_UP'
+              AND wallet_id IN (SELECT id FROM wallets WHERE user_id IN (?, ?))
+            """,
+            Integer.class,
+            customer1,
+            customer2);
+    assertThat(totalEntries).isEqualTo(1);
   }
 
   private void registerAsSystem(UUID userId, AccountRole role) {

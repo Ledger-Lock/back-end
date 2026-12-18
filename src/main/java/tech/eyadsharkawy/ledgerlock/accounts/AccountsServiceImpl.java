@@ -304,7 +304,17 @@ class AccountsServiceImpl implements AccountsService {
           "Idempotency key already used for a different target account");
     }
 
-    return creditTopUp(resolvedTargetUserId, amount, reference, reason);
+    return applyTopUp(wallet, amount, reference, reason);
+  }
+
+  private LedgerEntry applyTopUp(
+      WalletEntity entity, BigDecimal amount, String reference, String reason) {
+    Wallet wallet = entity.toDomain();
+    LedgerEntry movement =
+        wallet.credit(LedgerEntryType.TOP_UP, amount, reference, reason, Instant.now(clock));
+    persistMovement(entity, wallet, movement);
+    auditService.log("WALLET_TOP_UP", ENTITY_TYPE_WALLET, reference, reason);
+    return movement;
   }
 
   private void validateTopUpAmount(BigDecimal amount) {
@@ -327,6 +337,9 @@ class AccountsServiceImpl implements AccountsService {
   private static UUID resolveTopUpTarget(
       AccountProfile actor, UUID targetUserId, TopUpMethod method) {
     if (actor.role() == AccountRole.CUSTOMER) {
+      if (method != TopUpMethod.CARD_SIMULATED) {
+        throw new AccessDeniedException("Customers may only top up using CARD_SIMULATED");
+      }
       if (targetUserId != null && !targetUserId.equals(actor.id())) {
         throw new AccessDeniedException("Customers can only top up their own wallet");
       }

@@ -76,7 +76,9 @@ class AccountsExceptionHandler {
       return ResponseEntity.status(HttpStatus.CONFLICT)
           .body(Map.of(ERROR_KEY, "Email or phone number already registered"));
     }
-    if (message != null && message.contains("uq_ledger_payment_movement")) {
+    if (message != null
+        && (message.contains("uq_ledger_payment_movement")
+            || message.contains("uq_ledger_topup_reference"))) {
       return ResponseEntity.status(HttpStatus.CONFLICT)
           .body(Map.of(ERROR_KEY, "Duplicate top-up idempotency key"));
     }

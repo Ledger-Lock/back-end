@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
+import java.util.SplittableRandom;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -84,7 +84,7 @@ class WalletConcurrencyTests {
     UUID userId = registerCustomerWithBalance(new BigDecimal("200.00"), "SAME-HOLD");
     String reference = "SAME-REF-" + UUID.randomUUID().toString().substring(0, 12);
     AtomicInteger successCount = new AtomicInteger();
-    List<Throwable> failures = new ArrayList<>();
+    List<RuntimeException> failures = new ArrayList<>();
 
     runConcurrent(
         10,
@@ -97,7 +97,7 @@ class WalletConcurrencyTests {
                     accountsService.placeHold(
                         userId, new BigDecimal("25.00"), reference, "Same reference race"));
             successCount.incrementAndGet();
-          } catch (Throwable ex) {
+          } catch (RuntimeException ex) {
             synchronized (failures) {
               failures.add(ex);
             }
@@ -106,8 +106,8 @@ class WalletConcurrencyTests {
         });
 
     assertThat(successCount.get()).isEqualTo(1);
-    assertThat(failures).hasSize(9);
     assertThat(failures)
+        .hasSize(9)
         .allSatisfy(
             ex ->
                 assertThat(ex)
@@ -289,7 +289,7 @@ class WalletConcurrencyTests {
 
     int threads = 8;
     int opsPerThread = 38; // 304 randomized operations across 5 wallets
-    Random seedGen = new Random(42L);
+    SplittableRandom seedGen = new SplittableRandom(42L);
     long[] seeds = new long[threads];
     for (int t = 0; t < threads; t++) {
       seeds[t] = seedGen.nextLong();
@@ -298,7 +298,7 @@ class WalletConcurrencyTests {
     runConcurrent(
         threads,
         threadIdx -> {
-          Random random = new Random(seeds[threadIdx]);
+          SplittableRandom random = new SplittableRandom(seeds[threadIdx]);
           List<String> openHolds = new ArrayList<>();
           List<UUID> holdOwners = new ArrayList<>();
           List<BigDecimal> holdAmounts = new ArrayList<>();
@@ -357,6 +357,7 @@ class WalletConcurrencyTests {
           return null;
         });
 
+    assertThat(users).hasSize(5);
     verifier.verifyAll(users);
   }
 
@@ -420,6 +421,7 @@ class WalletConcurrencyTests {
           return null;
         });
 
+    assertThat(accountsService.getWallet(agentId).availableBalance()).isNotNegative();
     verifier.verifyAll(List.of(agentId, customerId));
   }
 
@@ -529,7 +531,7 @@ class WalletConcurrencyTests {
           if (ex.getCause() instanceof RuntimeException runtime) {
             throw runtime;
           }
-          throw new RuntimeException(ex.getCause());
+          throw new IllegalStateException(ex.getCause());
         }
       }
       return results;

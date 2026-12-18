@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -88,7 +89,9 @@ class WalletController {
       return LedgerEntryResponse.from(entry);
     } catch (DataIntegrityViolationException ex) {
       String message = ex.getMostSpecificCause().getMessage();
-      if (message != null && message.contains("uq_ledger_payment_movement")) {
+      if (message != null
+          && (message.contains("uq_ledger_payment_movement")
+              || message.contains("uq_ledger_topup_reference"))) {
         LedgerEntry entry =
             accountsService.topUp(
                 request.targetUserId(),
@@ -170,7 +173,7 @@ class WalletController {
   record TopUpRequest(
       @NotNull BigDecimal amount,
       @NotNull TopUpMethod method,
-      @NotBlank String idempotencyKey,
+      @NotBlank @Size(max = 128) String idempotencyKey,
       UUID targetUserId) {}
 
   record WalletTransactionsResponse(
