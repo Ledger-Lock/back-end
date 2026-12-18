@@ -5,6 +5,7 @@ import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -23,6 +24,8 @@ import tech.eyadsharkawy.ledgerlock.integration.mock.MockBillerControl;
       "ledgerlock.billers.electroco.hmac-key=test-electroco-key"
     })
 public abstract class AbstractMockServerTest {
+
+  private static final AtomicInteger NEXT_PORT = new AtomicInteger(20000);
 
   @Autowired protected MockBillerControl control;
   @Autowired protected BillerIntegrationService integration;
@@ -50,11 +53,15 @@ public abstract class AbstractMockServerTest {
   }
 
   protected static int freePort() {
-    try (ServerSocket socket = new ServerSocket(0)) {
-      return socket.getLocalPort();
-    } catch (IOException ex) {
-      throw new IllegalStateException("Failed to allocate free test port", ex);
+    for (int attempt = 0; attempt < 1000; attempt++) {
+      int candidate = NEXT_PORT.getAndIncrement();
+      try (ServerSocket socket = new ServerSocket(candidate)) {
+        return socket.getLocalPort();
+      } catch (IOException _) {
+        // Port already in use; try the next candidate outside OS ephemeral ranges.
+      }
     }
+    throw new IllegalStateException("Failed to allocate free test port after 1000 attempts");
   }
 
   protected static Path tempDir() {
