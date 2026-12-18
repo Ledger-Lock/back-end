@@ -168,6 +168,20 @@ class JwtAuthenticationIntegrationTests {
                   customerId, AccountRole.CUSTOMER, VerificationLevel.BASIC);
           return created;
         });
+        () ->
+            accountsService.registerAccount(
+                customerId, AccountRole.CUSTOMER, VerificationLevel.BASIC));
+
+    mvc.perform(get("/api/v1/admin/billers").header("Authorization", "Bearer " + validToken))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.error").value("Forbidden"));
+
+    mvc.perform(
+            post("/api/v1/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"user@example.com\",\"password\":\"\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("Invalid request"));
 
     mvc.perform(
             post("/api/v1/reconciliation/reports")

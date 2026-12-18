@@ -30,7 +30,7 @@ class AccountsExceptionHandler {
 
   @ExceptionHandler(InvalidCredentialsException.class)
   ResponseEntity<Map<String, String>> handleInvalidCredentials(InvalidCredentialsException ex) {
-    return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", ex.getMessage()));
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(ERROR_KEY, ex.getMessage()));
   }
 
   @ExceptionHandler(DuplicateAccountException.class)
