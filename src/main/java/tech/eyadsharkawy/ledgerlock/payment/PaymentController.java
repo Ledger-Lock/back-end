@@ -7,6 +7,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -20,7 +23,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tech.eyadsharkawy.ledgerlock.integration.BillerContract.InquiryRequest;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.ExecutePaymentRequest;
+import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.PagedPaymentsResponse;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.PaymentInquiryResponse;
+import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.PaymentSummary;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.PaymentView;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.RefundReasonRequest;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
@@ -132,6 +137,59 @@ class PaymentController {
     PaymentView view = orchestrationService.executePayment(request, idempotencyKey);
     HttpStatus status = resolveStatus(view);
     return ResponseEntity.status(status).body(view);
+  }
+
+  @GetMapping
+  @Operation(
+      summary = "List payments with optional filters",
+      description =
+          "Returns a paginated list of payments filtered by optional status and billerCode."
+              + " SUPPORT and ADMIN see all matching payments; CUSTOMER and AGENT see only their"
+              + " own payments.")
+  @ApiResponse(responseCode = "200", description = "Paged payments retrieved")
+  @ApiResponse(
+      responseCode = "400",
+      description = DESC_VALIDATION_ERROR,
+      content =
+          @Content(
+              mediaType = MEDIA_PROBLEM_JSON,
+              schema = @Schema(implementation = ProblemDetail.class)))
+  PagedPaymentsResponse listPayments(
+      @Parameter(description = "Optional payment status filter") @RequestParam(required = false)
+          PaymentStatus status,
+      @Parameter(description = "Optional biller code filter", example = "ELECTROCO")
+          @RequestParam(required = false)
+          String billerCode,
+      @Parameter(
+              description =
+                  "Optional substring search matching paymentReference or customerIdentifier")
+          @RequestParam(required = false)
+          String query,
+      @Parameter(description = "Zero-based page index", example = "0")
+          @RequestParam(defaultValue = "0")
+          int page,
+      @Parameter(description = "Page size (1..100)", example = "20")
+          @RequestParam(defaultValue = "20")
+          int size) {
+    if (page < 0) {
+      throw new IllegalArgumentException("page must be non-negative");
+    }
+    if (size < 1 || size > 100) {
+      throw new IllegalArgumentException("size must be between 1 and 100");
+    }
+    UUID scopeActorId =
+        (actorProvider.hasRole("SUPPORT") || actorProvider.hasRole("ADMIN"))
+            ? null
+            : actorProvider.requireActorId();
+    Page<PaymentSummary> result =
+        queryService.searchPayments(
+            scopeActorId, status, billerCode, query, PageRequest.of(page, size));
+    return new PagedPaymentsResponse(
+        result.getContent(),
+        result.getNumber(),
+        result.getSize(),
+        result.getTotalElements(),
+        result.getTotalPages());
   }
 
   @GetMapping("/{reference}")

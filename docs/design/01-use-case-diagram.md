@@ -21,7 +21,7 @@ flowchart LR
 
         subgraph Catalog["Biller Catalog"]
             UC4["FR-7: Browse Active Billers & Input Schemas"]
-            UC5["FR-6: Manage Billers & Services<br/>(FR-24 Runtime Config: Planned / Deferred)"]
+            UC5["FR-6 / FR-24: Manage Billers, Services & Runtime Config"]
         end
 
         subgraph Payments["Inquiry & Bill Payment"]
@@ -37,7 +37,7 @@ flowchart LR
             UC12["FR-21: Block / Unblock Customer Account"]
             UC13["FR-27: Approve Post-Completion Refund"]
             UC14["FR-26: Run CSV Reconciliation (On-Demand API)"]
-            UC15["FR-28: View Daily Financial Totals (Planned / Deferred)"]
+            UC15["FR-28: View Daily Financial Totals"]
             UC16["FR-22/23/25: Send Notifications & Write Audit Logs"]
         end
     end

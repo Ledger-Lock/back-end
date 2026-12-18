@@ -20,6 +20,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -28,6 +30,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tech.eyadsharkawy.ledgerlock.fees.ServiceCategory;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.PaymentInquiryResponse;
+import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.PaymentSummary;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.PaymentView;
 import tech.eyadsharkawy.ledgerlock.payment.domain.IdempotencyKeyConflictException;
 import tech.eyadsharkawy.ledgerlock.payment.domain.InvalidPaymentTransitionException;
@@ -262,5 +265,51 @@ class PaymentControllerTest {
         .setAuthentication(
             new UsernamePasswordAuthenticationToken(
                 actorId.toString(), "test", List.of(() -> role)));
+  }
+
+  @Test
+  void listsPaymentsScopedByRoleAndFilters() throws Exception {
+    UUID customerId = UUID.randomUUID();
+    authenticate(customerId, "ROLE_CUSTOMER");
+    PaymentSummary summary =
+        new PaymentSummary(
+            UUID.randomUUID(),
+            "LL-LIST-1",
+            customerId,
+            customerId,
+            "ELECTROCO",
+            ServiceCategory.ELECTRICITY,
+            "12345678",
+            new BigDecimal("100.00"),
+            new BigDecimal("2.50"),
+            new BigDecimal("102.50"),
+            PaymentStatus.COMPLETED,
+            NOW,
+            NOW);
+    when(queryService.searchPayments(
+            customerId, PaymentStatus.COMPLETED, "ELECTROCO", "LL-LIST", PageRequest.of(0, 20)))
+        .thenReturn(new PageImpl<>(List.of(summary), PageRequest.of(0, 20), 1));
+
+    mvc.perform(
+            get("/api/v1/payments")
+                .param("status", "COMPLETED")
+                .param("billerCode", "ELECTROCO")
+                .param("query", "LL-LIST"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].paymentReference").value("LL-LIST-1"))
+        .andExpect(jsonPath("$.totalElements").value(1));
+
+    authenticate(UUID.randomUUID(), "ROLE_SUPPORT");
+    when(queryService.searchPayments(
+            null, PaymentStatus.REFUND_REQUESTED, null, null, PageRequest.of(0, 10)))
+        .thenReturn(new PageImpl<>(List.of(summary), PageRequest.of(0, 10), 1));
+
+    mvc.perform(
+            get("/api/v1/payments")
+                .param("status", "REFUND_REQUESTED")
+                .param("page", "0")
+                .param("size", "10"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].paymentReference").value("LL-LIST-1"));
   }
 }

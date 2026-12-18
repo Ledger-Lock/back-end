@@ -11,15 +11,19 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tech.eyadsharkawy.ledgerlock.accounts.AccountsService;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.LedgerEntry;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.PaymentLedgerView;
+import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.PaymentSummary;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.PaymentTransitionView;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.PaymentView;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.ReconciliationPaymentRecord;
 import tech.eyadsharkawy.ledgerlock.payment.domain.Payment;
+import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
 
 @Service
 class PaymentQueryServiceImpl implements PaymentQueryService {
@@ -60,6 +64,16 @@ class PaymentQueryServiceImpl implements PaymentQueryService {
     List<LedgerEntry> entries =
         accountsService.getEntriesForPaymentReference(payment.paymentReference());
     return toPaymentView(payment, intent, entries);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Page<PaymentSummary> searchPayments(
+      UUID actorId, PaymentStatus status, String billerCode, String query, Pageable pageable) {
+    String normalizedBiller = billerCode == null ? "" : billerCode.trim().toUpperCase(Locale.ROOT);
+    String normalizedQuery = query == null ? "" : query.trim();
+    return paymentRepository.searchPayments(
+        actorId, status, normalizedBiller, normalizedQuery, pageable);
   }
 
   static PaymentView toPaymentView(

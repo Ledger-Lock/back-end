@@ -266,6 +266,15 @@ class AccountsServiceImpl implements AccountsService {
   }
 
   @Override
+  @Transactional(readOnly = true)
+  public Page<AccountDetails> searchAccounts(String query, AccountRole role, Pageable pageable) {
+    String normalizedQuery = query == null ? "" : query.trim();
+    return accountRepository
+        .searchAccounts(normalizedQuery, role, pageable)
+        .map(UserAccountEntity::toAccountDetails);
+  }
+
+  @Override
   @Transactional
   public AccountProfile lockAccount(UUID userId) {
     return lockAccountEntity(userId).toProfile();
@@ -294,7 +303,8 @@ class AccountsServiceImpl implements AccountsService {
 
   @Override
   @Transactional(readOnly = true)
-  public Page<LedgerEntry> getLedgerHistory(UUID userId, LedgerEntryType type, Pageable pageable) {
+  public Page<LedgerEntry> getLedgerHistory(
+      UUID userId, LedgerEntryType type, String query, Pageable pageable) {
     Objects.requireNonNull(userId, "userId must not be null");
     Objects.requireNonNull(pageable, "pageable must not be null");
     WalletEntity wallet =
@@ -308,10 +318,18 @@ class AccountsServiceImpl implements AccountsService {
                 pageable.getPageNumber(),
                 pageable.getPageSize(),
                 Sort.by(Sort.Direction.ASC, "createdAt", "id"));
-    Page<LedgerEntryEntity> page =
-        type == null
-            ? ledgerEntryRepository.findByWalletId(wallet.id(), effectivePageable)
-            : ledgerEntryRepository.findByWalletIdAndType(wallet.id(), type, effectivePageable);
+    String normalizedQuery = query == null ? "" : query.trim();
+    Page<LedgerEntryEntity> page;
+    if (!normalizedQuery.isEmpty()) {
+      page =
+          ledgerEntryRepository.searchByWalletId(
+              wallet.id(), type, normalizedQuery, effectivePageable);
+    } else {
+      page =
+          type == null
+              ? ledgerEntryRepository.findByWalletId(wallet.id(), effectivePageable)
+              : ledgerEntryRepository.findByWalletIdAndType(wallet.id(), type, effectivePageable);
+    }
     return page.map(LedgerEntryEntity::toDomain);
   }
 

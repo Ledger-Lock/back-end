@@ -126,11 +126,14 @@ class WalletController {
       @Parameter(description = "Optional ledger movement type filter")
           @RequestParam(required = false)
           LedgerEntryType type,
+      @Parameter(description = "Optional substring search matching paymentReference or reason")
+          @RequestParam(required = false)
+          String query,
       @Parameter(description = "Sort direction by createdAt (asc or desc)", example = "asc")
           @RequestParam(defaultValue = "asc")
           String sort) {
     UUID actorId = actorProvider.requireActorId();
-    return loadTransactions(actorId, page, size, type, sort);
+    return loadTransactions(actorId, page, size, type, query, sort);
   }
 
   @GetMapping("/{userId}")
@@ -223,11 +226,14 @@ class WalletController {
       @Parameter(description = "Optional ledger movement type filter")
           @RequestParam(required = false)
           LedgerEntryType type,
+      @Parameter(description = "Optional substring search matching paymentReference or reason")
+          @RequestParam(required = false)
+          String query,
       @Parameter(description = "Sort direction by createdAt (asc or desc)", example = "asc")
           @RequestParam(defaultValue = "asc")
           String sort) {
     actorProvider.requireActorOrRole(userId, ROLE_SUPPORT, ROLE_ADMIN);
-    return loadTransactions(userId, page, size, type, sort);
+    return loadTransactions(userId, page, size, type, query, sort);
   }
 
   @PostMapping("/top-ups")
@@ -310,7 +316,7 @@ class WalletController {
   }
 
   private WalletTransactionsResponse loadTransactions(
-      UUID userId, int page, Integer size, LedgerEntryType type, String sort) {
+      UUID userId, int page, Integer size, LedgerEntryType type, String query, String sort) {
     if (page < 0) {
       throw new IllegalArgumentException("page must be >= 0");
     }
@@ -321,7 +327,7 @@ class WalletController {
     }
     Sort.Direction direction = parseSortDirection(sort);
     Pageable pageable = PageRequest.of(page, effectiveSize, Sort.by(direction, "createdAt", "id"));
-    Page<LedgerEntry> result = accountsService.getLedgerHistory(userId, type, pageable);
+    Page<LedgerEntry> result = accountsService.getLedgerHistory(userId, type, query, pageable);
     List<LedgerEntryResponse> items =
         result.getContent().stream().map(LedgerEntryResponse::from).toList();
     return new WalletTransactionsResponse(

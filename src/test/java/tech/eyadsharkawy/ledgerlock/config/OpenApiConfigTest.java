@@ -48,7 +48,9 @@ class OpenApiConfigTest {
             "Biller Integration",
             "Payments",
             "Notifications",
-            "Reconciliation");
+            "Reconciliation",
+            "Runtime Configuration",
+            "Admin Dashboard");
 
     assertThat(openApi.getSecurity()).contains(new SecurityRequirement().addList("bearerAuth"));
 

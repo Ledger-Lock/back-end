@@ -81,7 +81,17 @@ class OpenApiConfig implements WebMvcConfigurer {
                 new Tag()
                     .name("Reconciliation")
                     .description(
-                        "Upload nightly biller settlement CSVs and inspect discrepancy reports.")))
+                        "Upload nightly biller settlement CSVs and inspect discrepancy reports."),
+                new Tag()
+                    .name("Runtime Configuration")
+                    .description(
+                        "Manage runtime fee rules, promotion windows, and fraud limits (ADMIN"
+                            + " only)."),
+                new Tag()
+                    .name("Admin Dashboard")
+                    .description(
+                        "Daily financial totals, fees, commissions, and failures per biller"
+                            + " (ADMIN only).")))
         .addSecurityItem(new SecurityRequirement().addList(BEARER_SCHEME_NAME))
         .components(
             new Components()
