@@ -1,8 +1,8 @@
-# LedgerLock (`ledger-lock/back-end`) — PayLink Digital Wallet & Bill Payment
+# LedgerLock (`Ledger-Lock/back-end`) — PayLink Digital Wallet & Bill Payment
 
 ## 1. Project Overview
 
-LedgerLock (`ledger-lock/back-end`) is an Egyptian EGP digital wallet and utility bill-payment backend platform implementing the PayLink specification. It enables customers and retail agents to top up wallets, inquire about utility bills, and settle recurring payments while guaranteeing zero double charges, zero negative balances, and immutable financial auditability across concurrent requests and unreliable external biller networks. The system is built as a Java 25 and Spring Boot 4.1.2 modular monolith under `tech.eyadsharkawy.ledgerlock`, isolating domain boundaries behind explicit service facades and ArchUnit rules.
+LedgerLock (`Ledger-Lock/back-end`) is an Egyptian EGP digital wallet and utility bill-payment backend platform implementing the PayLink specification (paired with the [Ledger Lock Front-End](https://github.com/Ledger-Lock/front-end)). It enables customers and retail agents to top up wallets, inquire about utility bills, and settle recurring payments while guaranteeing zero double charges, zero negative balances, and immutable financial auditability across concurrent requests and unreliable external biller networks. The system is built as a Java 25 and Spring Boot 4.1.2 modular monolith under `tech.eyadsharkawy.ledgerlock`, isolating domain boundaries behind explicit service facades and ArchUnit rules.
 
 ---
 
@@ -61,7 +61,7 @@ src/main/java/tech/eyadsharkawy/ledgerlock/
 | Language & Runtime | Java 25 (`eclipse-temurin:25-jdk-alpine` / `25-jre-alpine`) | `pom.xml`, `Dockerfile` |
 | Framework | Spring Boot `4.1.2` (WebMVC, Data JPA, Security, OAuth2 Resource Server, Validation, Actuator, Kafka) | `pom.xml` |
 | Build Tool | Maven (`mvnw`, Maven Wrapper `3.3.4` / Maven `3.10.0`) | `.mvn/wrapper/maven-wrapper.properties` |
-| Database & Migrations | PostgreSQL `17` (`postgres:17-alpine`), Flyway (`flyway-database-postgresql`), `V1`–`V10` | `docker-compose.override.yaml`, `pom.xml` |
+| Database & Migrations | PostgreSQL `17` (`postgres:17-alpine`), Flyway (`flyway-database-postgresql`), `V1`–`V11` | `docker-compose.override.yaml`, `pom.xml` |
 | Messaging | Apache Kafka `3.9.0` (KRaft mode) | `docker-compose.override.yaml` |
 | API Documentation | `springdoc-openapi-starter-webmvc-ui` `3.2.0` | `pom.xml` |
 | Quality & Testing | JUnit 5, Testcontainers (`postgresql`, `kafka`), ArchUnit `1.5.1`, JaCoCo `0.8.14`, Spotless `2.44.4` (Google Java Format `1.28.0`), Checkstyle `3.6.0`, Sonar Maven Plugin `5.1.0.4751` | `pom.xml` |
@@ -145,6 +145,7 @@ Ensure PostgreSQL and Kafka are running (for example via `docker compose up -d p
 | Accounts & Admin Accounts | `/api/v1/accounts/me`; `/api/v1/admin/accounts/{userId}/*` | Authenticated; `SUPPORT` or `ADMIN` (`block`/`unblock` require `SUPPORT` only) |
 | Wallets & Top-Ups | `/api/v1/wallets/me*`, `/api/v1/wallets/{userId}*`, `/api/v1/wallets/top-ups` | Authenticated; `{userId}` requires owner or `SUPPORT`/`ADMIN`; top-ups allow `CUSTOMER` (`CARD_SIMULATED`) or `AGENT` (`AGENT_CASH`) |
 | Biller Catalog | `/api/v1/billers/**`; `/api/v1/admin/billers/**` | Authenticated (`billers/**`); `ADMIN` (`admin/billers/**`) |
+| Admin Runtime Config & Dashboard | `/api/v1/admin/config/fees`, `/api/v1/admin/config/promotions*`, `/api/v1/admin/config/fraud-limits`, `/api/v1/admin/dashboard/daily-totals` | `ADMIN` |
 | Payments & Refunds | `/api/v1/payments/**` | Authenticated (`inquiries`); `CUSTOMER`/`AGENT` (`POST /payments`); payer or `SUPPORT`/`ADMIN` (`GET /{reference}`); `CUSTOMER` payer (`refund-requests`); `SUPPORT` (`refund-approve`, `refund-reject`) |
 | Notifications | `/api/v1/notifications` | Authenticated |
 | Reconciliation | `/api/v1/reconciliation/reports*` | `POST` requires `SUPPORT`, `ADMIN`, or `SYSTEM_ACTOR_ID`; `GET` requires authenticated JWT |
