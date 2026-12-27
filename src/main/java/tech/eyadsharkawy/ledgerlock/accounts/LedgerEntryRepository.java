@@ -27,6 +27,7 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, UUID> {
         and (
           lower(coalesce(entry.paymentReference, '')) like lower(concat('%', :query, '%'))
           or lower(coalesce(entry.reason, '')) like lower(concat('%', :query, '%'))
+          or lower(cast(entry.type as string)) like lower(concat('%', :query, '%'))
         )
       """)
   Page<LedgerEntryEntity> searchByWalletId(

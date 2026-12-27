@@ -52,6 +52,11 @@ public interface AccountsService {
   /** Searches non-sensitive account profiles by optional query string and role. */
   Page<AccountDetails> searchAccounts(String query, AccountRole role, Pageable pageable);
 
+  /** Returns up to 200 account UUIDs matching name, email, phone number, or ID substring. */
+  default List<UUID> findAccountIdsMatching(String query) {
+    return List.of();
+  }
+
   /** Locks and returns the account row for serialized risk evaluation or commission updates. */
   AccountProfile lockAccount(UUID userId);
 

@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -224,5 +225,37 @@ class AdminAccountsControllerTest {
         .andExpect(jsonPath("$.size").value(10))
         .andExpect(jsonPath("$.totalElements").value(1))
         .andExpect(jsonPath("$.totalPages").value(1));
+  }
+
+  @Test
+  void getsSingleAccountDetailsAndReturns404WhenMissing() throws Exception {
+    UUID userId = UUID.randomUUID();
+    UUID missingId = UUID.randomUUID();
+    when(accountsService.getAccountDetails(userId))
+        .thenReturn(
+            new AccountDetails(
+                userId,
+                AccountRole.CUSTOMER,
+                VerificationLevel.VERIFIED,
+                true,
+                false,
+                null,
+                "Nadia Hassan",
+                "nadia@example.com",
+                "+201001234567"));
+    when(accountsService.getAccountDetails(missingId))
+        .thenThrow(new NoSuchElementException("Account not found: " + missingId));
+
+    mockMvc
+        .perform(get("/api/v1/admin/accounts/{userId}", userId))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(userId.toString()))
+        .andExpect(jsonPath("$.fullName").value("Nadia Hassan"))
+        .andExpect(jsonPath("$.email").value("nadia@example.com"));
+
+    mockMvc
+        .perform(get("/api/v1/admin/accounts/{userId}", missingId))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.error").isNotEmpty());
   }
 }

@@ -1,6 +1,7 @@
 package tech.eyadsharkawy.ledgerlock.accounts;
 
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -33,9 +34,24 @@ interface UserAccountRepository extends JpaRepository<UserAccountEntity, UUID> {
           or lower(coalesce(account.fullName, '')) like lower(concat('%', :query, '%'))
           or lower(coalesce(account.email, '')) like lower(concat('%', :query, '%'))
           or lower(coalesce(account.phoneNumber, '')) like lower(concat('%', :query, '%'))
+          or lower(cast(account.id as string)) like lower(concat('%', :query, '%'))
         )
       order by account.createdAt desc, account.id asc
       """)
   Page<UserAccountEntity> searchAccounts(
       @Param("query") String query, @Param("role") AccountRole role, Pageable pageable);
+
+  @Query(
+      """
+      select account.id from UserAccountEntity account
+      where :query <> ''
+        and (
+          lower(coalesce(account.fullName, '')) like lower(concat('%', :query, '%'))
+          or lower(coalesce(account.email, '')) like lower(concat('%', :query, '%'))
+          or lower(coalesce(account.phoneNumber, '')) like lower(concat('%', :query, '%'))
+          or lower(cast(account.id as string)) like lower(concat('%', :query, '%'))
+        )
+      order by account.createdAt desc, account.id asc
+      """)
+  List<UUID> findAccountIdsMatching(@Param("query") String query, Pageable pageable);
 }
