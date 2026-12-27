@@ -18,10 +18,14 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import tech.eyadsharkawy.ledgerlock.accounts.AccountsService;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.LedgerEntry;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.LedgerEntryType;
 import tech.eyadsharkawy.ledgerlock.fees.ServiceCategory;
+import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.PaymentSummary;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.PaymentView;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentDtos.ReconciliationPaymentRecord;
 import tech.eyadsharkawy.ledgerlock.payment.domain.Payment;
@@ -158,5 +162,28 @@ class PaymentQueryServiceTest {
     when(paymentRepository.findByPaymentReference("MISSING")).thenReturn(Optional.empty());
     assertThrows(NoSuchElementException.class, () -> queryService.getPaymentView("MISSING"));
     verify(accountsService, never()).getEntriesForPaymentReference(anyString());
+  }
+
+  @Test
+  void resolvesMatchingPayerIdsWhenSearchingPaymentsByQuery() {
+    PaymentRepository paymentRepository = mock(PaymentRepository.class);
+    PaymentIntentRepository intentRepository = mock(PaymentIntentRepository.class);
+    AccountsService accountsService = mock(AccountsService.class);
+    PaymentQueryServiceImpl queryService =
+        new PaymentQueryServiceImpl(
+            paymentRepository, intentRepository, accountsService, FIXED_CLOCK);
+
+    UUID payerId = UUID.randomUUID();
+    PageRequest pageable = PageRequest.of(0, 10);
+    when(accountsService.findAccountIdsMatching("nadia")).thenReturn(List.of(payerId));
+    when(paymentRepository.searchPayments(
+            null, null, "", "nadia", true, List.of(payerId), pageable))
+        .thenReturn(new PageImpl<>(List.of(), pageable, 0));
+
+    Page<PaymentSummary> result = queryService.searchPayments(null, null, null, "nadia", pageable);
+    assertEquals(0, result.getTotalElements());
+    verify(accountsService).findAccountIdsMatching("nadia");
+    verify(paymentRepository)
+        .searchPayments(null, null, "", "nadia", true, List.of(payerId), pageable);
   }
 }

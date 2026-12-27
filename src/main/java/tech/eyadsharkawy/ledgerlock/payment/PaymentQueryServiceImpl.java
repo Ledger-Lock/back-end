@@ -66,14 +66,29 @@ class PaymentQueryServiceImpl implements PaymentQueryService {
     return toPaymentView(payment, intent, entries);
   }
 
+  private static final UUID EMPTY_UUID_PLACEHOLDER = new UUID(0L, 0L);
+
   @Override
   @Transactional(readOnly = true)
   public Page<PaymentSummary> searchPayments(
       UUID actorId, PaymentStatus status, String billerCode, String query, Pageable pageable) {
     String normalizedBiller = billerCode == null ? "" : billerCode.trim().toUpperCase(Locale.ROOT);
     String normalizedQuery = query == null ? "" : query.trim();
+    List<UUID> matchingPayerIds =
+        normalizedQuery.isEmpty()
+            ? List.of()
+            : accountsService.findAccountIdsMatching(normalizedQuery);
+    boolean hasMatchingPayers = !matchingPayerIds.isEmpty();
+    List<UUID> safePayerIds =
+        hasMatchingPayers ? matchingPayerIds : List.of(EMPTY_UUID_PLACEHOLDER);
     return paymentRepository.searchPayments(
-        actorId, status, normalizedBiller, normalizedQuery, pageable);
+        actorId,
+        status,
+        normalizedBiller,
+        normalizedQuery,
+        hasMatchingPayers,
+        safePayerIds,
+        pageable);
   }
 
   static PaymentView toPaymentView(

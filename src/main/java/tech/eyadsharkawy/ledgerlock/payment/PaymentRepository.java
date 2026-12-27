@@ -102,6 +102,10 @@ interface PaymentRepository extends JpaRepository<PaymentEntity, UUID> {
               :query = ''
               or lower(payment.paymentReference) like lower(concat('%', :query, '%'))
               or lower(coalesce(intent.customerIdentifier, '')) like lower(concat('%', :query, '%'))
+              or lower(intent.billerCode) like lower(concat('%', :query, '%'))
+              or lower(cast(intent.serviceCategory as string)) like lower(concat('%', :query, '%'))
+              or lower(coalesce(payment.billerTransactionId, '')) like lower(concat('%', :query, '%'))
+              or (:hasMatchingPayers = true and intent.payerUserId in :matchingPayerIds)
             )
           order by payment.createdAt desc, payment.id asc
           """,
@@ -119,6 +123,10 @@ interface PaymentRepository extends JpaRepository<PaymentEntity, UUID> {
               :query = ''
               or lower(payment.paymentReference) like lower(concat('%', :query, '%'))
               or lower(coalesce(intent.customerIdentifier, '')) like lower(concat('%', :query, '%'))
+              or lower(intent.billerCode) like lower(concat('%', :query, '%'))
+              or lower(cast(intent.serviceCategory as string)) like lower(concat('%', :query, '%'))
+              or lower(coalesce(payment.billerTransactionId, '')) like lower(concat('%', :query, '%'))
+              or (:hasMatchingPayers = true and intent.payerUserId in :matchingPayerIds)
             )
           """)
   Page<PaymentSummary> searchPayments(
@@ -126,5 +134,7 @@ interface PaymentRepository extends JpaRepository<PaymentEntity, UUID> {
       @Param("status") PaymentStatus status,
       @Param("billerCode") String billerCode,
       @Param("query") String query,
+      @Param("hasMatchingPayers") boolean hasMatchingPayers,
+      @Param("matchingPayerIds") Collection<UUID> matchingPayerIds,
       Pageable pageable);
 }

@@ -117,6 +117,45 @@ class AdminAccountsController {
         result.getTotalPages());
   }
 
+  @GetMapping("/{userId}")
+  @Operation(
+      summary = "Get account details by user ID",
+      description =
+          "Returns full non-sensitive account profile details for a target user (SUPPORT or ADMIN).")
+  @ApiResponse(responseCode = "200", description = "Account details retrieved")
+  @ApiResponse(
+      responseCode = "400",
+      description = "Invalid userId UUID format",
+      content =
+          @Content(
+              mediaType = MEDIA_JSON,
+              schema =
+                  @Schema(type = "object", example = "{\"error\":\"Invalid parameter: userId\"}")))
+  @ApiResponse(
+      responseCode = "401",
+      description = DESC_UNAUTHORIZED,
+      content =
+          @Content(
+              mediaType = MEDIA_JSON,
+              schema = @Schema(type = "object", example = "{\"error\":\"Unauthorized\"}")))
+  @ApiResponse(
+      responseCode = "403",
+      description = DESC_FORBIDDEN_SUPPORT_OR_ADMIN,
+      content =
+          @Content(
+              mediaType = MEDIA_JSON,
+              schema = @Schema(type = "object", example = "{\"error\":\"Forbidden\"}")))
+  @ApiResponse(
+      responseCode = "404",
+      description = DESC_NOT_FOUND,
+      content =
+          @Content(
+              mediaType = MEDIA_JSON,
+              schema = @Schema(type = "object", example = "{\"error\":\"Account not found\"}")))
+  AccountDetails getAccount(@Parameter(description = DESC_USER_ID) @PathVariable UUID userId) {
+    return accountsService.getAccountDetails(userId);
+  }
+
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   @Operation(

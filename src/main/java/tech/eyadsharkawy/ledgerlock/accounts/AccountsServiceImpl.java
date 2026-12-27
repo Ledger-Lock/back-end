@@ -275,6 +275,16 @@ class AccountsServiceImpl implements AccountsService {
   }
 
   @Override
+  @Transactional(readOnly = true)
+  public List<UUID> findAccountIdsMatching(String query) {
+    String normalizedQuery = query == null ? "" : query.trim();
+    if (normalizedQuery.isEmpty()) {
+      return List.of();
+    }
+    return accountRepository.findAccountIdsMatching(normalizedQuery, PageRequest.of(0, 200));
+  }
+
+  @Override
   @Transactional
   public AccountProfile lockAccount(UUID userId) {
     return lockAccountEntity(userId).toProfile();
