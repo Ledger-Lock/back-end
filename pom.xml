@@ -10,7 +10,7 @@
     </parent>
     <groupId>tech.eyadsharkawy</groupId>
     <artifactId>ledger-lock</artifactId>
-    <version>0.0.1-SNAPSHOT</version>
+    <version>1.0.0</version>
     <name>LedgerLock Backend</name>
     <description>Digital wallet and bill-payment backend platform</description>
     <url/>

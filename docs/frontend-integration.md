@@ -1,6 +1,6 @@
 # LedgerLock — Frontend Integration Guide
 
-> **Status:** Complete (Part A: Sections 1–6; Part B: Sections 7–10).
+> **Status:** Complete (Release `1.0.0`, OpenAPI `1.0.0`).
 
 ---
 
@@ -8,7 +8,7 @@
 
 LedgerLock (`ledger-lock/back-end`) is an Egyptian EGP digital wallet and utility bill-payment backend platform implementing the PayLink specification. It exposes a stateless REST/JSON API under `/api/v1` (with CSV upload on `POST /api/v1/reconciliation/reports`). All JSON endpoints accept and return `application/json` (errors return either `{"error": "..."}` from `AccountsExceptionHandler` / Spring Security or RFC 7807 `application/problem+json` `ProblemDetail` from `catalog`, `integration`, `payment`, `notifications`, and `reconciliation`).
 
-Authentication uses self-contained stateless HS256 JWT bearer tokens issued by `POST /api/v1/auth/login`. Protected endpoints require `Authorization: Bearer <accessToken>` (see [Section 3](#3-authentication-and-authorization)). **Note for browser-based Frontends:** no CORS headers are configured on the backend, so cross-origin browser requests will fail preflight unless routed through a same-origin reverse proxy (see [Section 6](#6-security-and-browser-access)).
+Authentication uses self-contained stateless HS256 JWT bearer tokens issued by `POST /api/v1/auth/login`. Protected endpoints require `Authorization: Bearer <accessToken>` (see [Section 3](#3-authentication-and-authorization)). **CORS Support:** Externalized CORS is configured via `CORS_ALLOWED_ORIGINS` (`ledgerlock.security.cors.allowed-origins`), defaulting to `http://localhost:4200` in local development and disabled in `prod` unless explicitly configured.
 
 ### First 5 Calls (Verified Existing Endpoints)
 
@@ -58,7 +58,9 @@ Authentication uses self-contained stateless HS256 JWT bearer tokens issued by `
 | `SPRING_KAFKA_BOOTSTRAP_SERVERS` | Yes | *(override/local only)* | Kafka bootstrap server |
 | `JWT_SECRET` | Yes | `dev-only-insecure-jwt-secret-change-me-32-bytes` (non-prod only) | HS256 signing secret |
 | `JWT_TTL` | No | `1h` | **Frontend-relevant:** JWT access token lifetime |
-| `MOCK_BILLERS` | No | `false` | **Frontend-relevant (local testing):** Enables `/mock/**` biller controllers when `true` |
+| `CORS_ALLOWED_ORIGINS` | No | `http://localhost:4200` (empty in `prod`) | **Frontend-relevant:** Comma-separated allowed browser origins for CORS |
+| `BOOTSTRAP_ADMIN_*` | No | *(empty)* | Optional startup `ADMIN` account (`FULL_NAME`, `EMAIL`, `PHONE`, `PASSWORD`) |
+| `MOCK_BILLERS` | No | `true` | **Frontend-relevant (local testing):** Enables `/mock/**` biller controllers when `true` (set `false` in `prod`) |
 | `DEV_HEADER_AUTH` | No | `false` | **Frontend-relevant (local testing):** Enables `X-Actor-Id` / `X-Actor-Role` filter in `!prod` profiles |
 | `OPENAPI_SERVER_URL` | No | `https://ledger-lock-api.eyadsharkawy.tech` | **Frontend-relevant:** Server URL advertised in `/v3/api-docs` |
 | `BILLER_TIMEOUT` | No | `10s` | Outbound biller HTTP/SOAP timeout |
@@ -90,9 +92,9 @@ Authentication uses self-contained stateless HS256 JWT bearer tokens issued by `
   - `AQUACO` (`SOAP_XML`) -> service `WATER` (`5.00`–`10000.00` EGP), required field `customerNumber` (`^[0-9]{6,12}$`)
   - `TOPUPNET` (`ASYNC_REST`) -> service `MOBILE_TOPUP` (`5.00`–`10000.00` EGP), required field `phoneNumber` (`^01[0125][0-9]{8}$`)
   - `NETCO` (`BATCH_CSV`) -> service `INTERNET` (`5.00`–`10000.00` EGP), required field `accountNumber` (`^[0-9]{6,12}$`)
-- **Seeded Users (`V4__create_accounts_ledger_and_audit.sql`):**
-  - Only the internal system actor UUID `00000000-0000-0000-0000-000000000001` (`ADMIN`, `VERIFIED`) is seeded, with no `email` or `password_hash` (cannot log in via `/api/v1/auth/login`).
-  - **No default `CUSTOMER`, `AGENT`, or `SUPPORT` users are seeded.** Customers self-register via `POST /api/v1/auth/register`.
+- **Seeded Users & Migrations (`V1`–`V11`, `V4__create_accounts_ledger_and_audit.sql`):**
+  - Only the internal system actor UUID `00000000-0000-0000-0000-000000000001` (`ADMIN`, `VERIFIED`) is seeded by migration, with no `email` or `password_hash` (cannot log in via `/api/v1/auth/login`).
+  - **Initial `ADMIN` Bootstrap & Staff Provisioning:** Set `BOOTSTRAP_ADMIN_FULL_NAME`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PHONE`, and `BOOTSTRAP_ADMIN_PASSWORD` to bootstrap an initial `VERIFIED` `ADMIN` on startup, or have an `ADMIN` call `POST /api/v1/admin/accounts` to provision `AGENT`, `SUPPORT`, and `ADMIN` accounts. Customers self-register via `POST /api/v1/auth/register`.
 
 ---
 
@@ -117,7 +119,8 @@ The following standard auth flows do **not** exist in the backend:
 - **Logout / Token Revocation:** **NOT IMPLEMENTED**
 - **Password Reset / Change Password:** **NOT IMPLEMENTED**
 - **Email / Phone Verification:** **NOT IMPLEMENTED**
-- **Self-Registration or Admin Creation of `AGENT`, `SUPPORT`, `ADMIN` Accounts:** **NOT IMPLEMENTED** (`POST /api/v1/auth/register` always creates `CUSTOMER` with `BASIC` verification).
+
+*Note on Non-Customer Accounts:* `POST /api/v1/auth/register` always creates `CUSTOMER` (`BASIC`), while `ADMIN` users can provision `AGENT`, `SUPPORT`, and `ADMIN` accounts via `POST /api/v1/admin/accounts` (and an initial `ADMIN` can be seeded on startup via `BOOTSTRAP_ADMIN_*`).
 
 ### Role-by-Endpoint Access Matrix
 
@@ -970,9 +973,13 @@ curl -H "Authorization: Bearer <accessToken>" \
 
 ### 9.11 Unavailable Flows (NOT AVAILABLE)
 - **Token Refresh / Logout / Password Reset / Email Verification:** **NOT AVAILABLE** (not implemented in `AuthController` or `SecurityConfiguration`).
-- **Registering or Listing `AGENT`, `SUPPORT`, or `ADMIN` Users:** **NOT AVAILABLE** (not implemented in `AuthController` or `AdminAccountsController`).
-- **Runtime Fee/Promotion/Limit Updates (`FR-24`):** **NOT AVAILABLE** (not implemented; static YAML configuration only).
-- **Admin Daily Totals Dashboard (`FR-28`):** **NOT AVAILABLE** (not implemented).
+
+*Implemented since initial draft:*
+- **CORS:** `CORS_ALLOWED_ORIGINS` (`SecurityConfiguration` / `CorsProperties`).
+- **Staff Provisioning & Directory Search:** `POST /api/v1/admin/accounts` (`ADMIN`), `GET /api/v1/admin/accounts`, `GET /api/v1/admin/accounts/{userId}` (`SUPPORT`/`ADMIN`), and `GET /api/v1/accounts/customers` (`AGENT`/`SUPPORT`/`ADMIN`).
+- **Payment Search:** `GET /api/v1/payments` (paginated multi-field search).
+- **Runtime Config (`FR-24`):** `GET/PUT /api/v1/admin/config/fees`, `GET/POST/DELETE /api/v1/admin/config/promotions`, `GET/PUT /api/v1/admin/config/fraud-limits` (`ADMIN`).
+- **Admin Daily Totals (`FR-28`):** `GET /api/v1/admin/dashboard/daily-totals` (`ADMIN`).
 
 ---
 
@@ -982,14 +989,14 @@ curl -H "Authorization: Bearer <accessToken>" \
 
 | Feature or Endpoint | Current Status | What Frontend Can Integrate Today | What Is Missing or Needs a Backend Decision |
 |:--------------------|:---------------|:----------------------------------|:--------------------------------------------|
-| Browser CORS | Not implemented | Same-origin reverse proxy calls | CORS configuration in `SecurityConfiguration` or proxy agreement |
+| Browser CORS | Implemented | Externalized `CORS_ALLOWED_ORIGINS` (`http://localhost:4200` default) | Set `CORS_ALLOWED_ORIGINS` in production `.env` |
 | Token refresh / logout / password reset | Not implemented | Login (`POST /api/v1/auth/login`) and re-login on `401` (`1h` TTL) | Refresh, revocation, and password reset flows |
-| Non-customer user registration / user listing | Not implemented | `CUSTOMER` self-registration (`POST /api/v1/auth/register`) | Provisioning/listing endpoints for `AGENT`, `SUPPORT`, `ADMIN` |
+| Non-customer user provisioning / user listing | Implemented | `POST /api/v1/admin/accounts` (`ADMIN`), `GET /api/v1/admin/accounts*`, `GET /api/v1/accounts/customers` | None |
 | `GET /api/v1/notifications` access control | Partial (no ownership check) | Query by `paymentReference` | Role/ownership check so users cannot read others' notifications |
 | `GET /api/v1/reconciliation/reports*` access control | Partial (no role check on GET) | `POST` (`SUPPORT`/`ADMIN`) and `GET` reports | `SUPPORT`/`ADMIN` role check on `GET` endpoints |
-| OpenAPI spec parity (`DISC-01`–`DISC-08`) | Partial | Controller behavior documented in Section 5 | Sync `OpenApiConfig` and controller annotations (`bearerAuth`, tags, error schemas) |
-| `FR-24` Runtime config updates | Not implemented | Static fees/promotions via inquiry quotes | Admin config API and DB tables (if planned) |
-| `FR-28` Admin daily totals dashboard | Not implemented | Individual payments and reconciliation reports | Daily aggregation endpoint |
+| OpenAPI spec parity | Implemented | Global `bearerAuth`, tags, and `@Operation`/`@ApiResponse` annotations across controllers | None |
+| `FR-24` Runtime config updates | Implemented | `GET/PUT` fees & fraud limits, `GET/POST/DELETE` promotions (`ADMIN`) | None |
+| `FR-28` Admin daily totals dashboard | Implemented | `GET /api/v1/admin/dashboard/daily-totals` (`ADMIN`) | None |
 
 ### Contract Consistency Table (All 52 Endpoints)
 
@@ -1042,19 +1049,10 @@ curl -H "Authorization: Bearer <accessToken>" \
 
 ## Open Questions for Backend
 
-1. **CORS for Browser Frontend:** No CORS configuration exists in `SecurityConfiguration` or `application.yaml`. Is the Frontend expected to run behind a same-origin reverse proxy, or will CORS be configured on the backend?
-2. **Missing Role/Ownership Checks:** Should `GET /api/v1/notifications`, `GET /api/v1/reconciliation/reports*`, and `BillerApiController` be restricted by role or ownership?
-3. **OpenAPI Discrepancies (`DISC-01`–`DISC-08`, UNRESOLVED):**
-   - `DISC-01`: `bearerAuth` is not attached as a global/per-operation `SecurityRequirement` in `OpenApiConfig`.
-   - `DISC-02`: `OpenApiConfig` omits `"Authentication"`, `"Accounts"`, and `"Wallet"` top-level tags.
-   - `DISC-03`: `AuthController`, `AccountController`, `AdminAccountsController`, and `WalletController` lack `@Operation`, `@ApiResponse`, and `{"error": "..."}` error schemas.
-   - `DISC-04`: `POST /api/v1/payments/inquiries` OpenAPI omits `401`, `422`, `502`, `504`.
-   - `DISC-05`: `POST /api/v1/payments` OpenAPI omits `400`, `401`, `404`, and `422` response schema.
-   - `DISC-06`: Refund endpoints (`refund-requests`, `refund-approve`, `refund-reject`) OpenAPI omits `400` and `401`.
-   - `DISC-07`: `BillerCatalogController`, `ReconciliationController`, `NotificationController`, and `BillerApiController` OpenAPI omit `401` (and `403` on `/api/v1/admin/billers/**`).
-   - `DISC-08`: `/mock/**` controllers are `@Hidden` in OpenAPI while `permitAll` when `MOCK_BILLERS=true`.
-4. **Non-Customer Account Provisioning:** `POST /api/v1/auth/register` only creates `CUSTOMER` accounts, and no endpoint exists to create `AGENT`, `SUPPORT`, or `ADMIN` accounts or to list users. How are non-customer accounts provisioned?
-5. **Deferred SRS Features (`FR-24`, `FR-28`):** `FR-24` (Runtime Configuration Updates) and `FR-28` (Admin Daily Totals Dashboard) are not implemented. Are they targeted for a future phase?
+1. **Missing Role/Ownership Checks:** Should `GET /api/v1/notifications`, `GET /api/v1/reconciliation/reports*`, and `BillerApiController` be further restricted by role or ownership?
+2. **Auth Enhancements:** Are token refresh, logout/revocation, or password reset flows planned for a post-`1.0.0` release?
+
+*(Resolved since initial integration draft: CORS via `CORS_ALLOWED_ORIGINS`, OpenAPI `bearerAuth`/annotations, `POST /api/v1/admin/accounts` staff provisioning, `FR-24` runtime config, and `FR-28` admin daily totals dashboard.)*
 
 ---
 
