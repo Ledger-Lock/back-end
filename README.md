@@ -1,8 +1,8 @@
-# LedgerLock (`Ledger-Lock/back-end`) — PayLink Digital Wallet & Bill Payment
+# LedgerLock (`Ledger-Lock/back-end`) — PayLink Digital Wallet & Bill Payment (v1.0.0)
 
 ## 1. Project Overview
 
-LedgerLock (`Ledger-Lock/back-end`) is an Egyptian EGP digital wallet and utility bill-payment backend platform implementing the PayLink specification (paired with the [Ledger Lock Front-End](https://github.com/Ledger-Lock/front-end)). It enables customers and retail agents to top up wallets, inquire about utility bills, and settle recurring payments while guaranteeing zero double charges, zero negative balances, and immutable financial auditability across concurrent requests and unreliable external biller networks. The system is built as a Java 25 and Spring Boot 4.1.2 modular monolith under `tech.eyadsharkawy.ledgerlock`, isolating domain boundaries behind explicit service facades and ArchUnit rules.
+LedgerLock (`Ledger-Lock/back-end`, release `1.0.0`) is an Egyptian EGP digital wallet and utility bill-payment backend platform implementing the PayLink specification (paired with the [Ledger Lock Front-End](https://github.com/Ledger-Lock/front-end)). It enables customers and retail agents to top up wallets, inquire about utility bills, and settle recurring payments while guaranteeing zero double charges, zero negative balances, and immutable financial auditability across concurrent requests and unreliable external biller networks. The system is built as a Java 25 and Spring Boot 4.1.2 modular monolith under `tech.eyadsharkawy.ledgerlock`, isolating domain boundaries behind explicit service facades and ArchUnit rules.
 
 ---
 
@@ -58,6 +58,7 @@ src/main/java/tech/eyadsharkawy/ledgerlock/
 
 | Layer | Technology & Verified Version | Source |
 |:------|:------------------------------|:-------|
+| Application Release | `1.0.0` (OpenAPI `1.0.0`) | `pom.xml`, `application.yaml` |
 | Language & Runtime | Java 25 (`eclipse-temurin:25-jdk-alpine` / `25-jre-alpine`) | `pom.xml`, `Dockerfile` |
 | Framework | Spring Boot `4.1.2` (WebMVC, Data JPA, Security, OAuth2 Resource Server, Validation, Actuator, Kafka) | `pom.xml` |
 | Build Tool | Maven (`mvnw`, Maven Wrapper `3.3.4` / Maven `3.10.0`) | `.mvn/wrapper/maven-wrapper.properties` |
@@ -87,7 +88,9 @@ Configuration is defined in [application.yaml](./src/main/resources/application.
   - `SPRING_KAFKA_BOOTSTRAP_SERVERS`
   - `JWT_SECRET` (32+ byte secret)
 - **Optional Overrides (with `application.yaml` defaults):**
-  - `MOCK_BILLERS` (`false`), `DEV_HEADER_AUTH` (`false`, non-`prod` only), `BILLER_TIMEOUT` (`10s`)
+  - `MOCK_BILLERS` (`true`; override to `false` in production), `DEV_HEADER_AUTH` (`false`, non-`prod` only), `BILLER_TIMEOUT` (`10s`)
+  - `CORS_ALLOWED_ORIGINS` (`http://localhost:4200` default; empty in `application-prod.yaml` unless explicitly configured)
+  - `BOOTSTRAP_ADMIN_FULL_NAME` (`System Administrator`), `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PHONE`, `BOOTSTRAP_ADMIN_PASSWORD` (optional startup `ADMIN` bootstrap when all three credential fields are set)
   - `ELECTROCO_URL` (`http://localhost:8080/mock/electroco`), `ELECTROCO_VERSION` (`v1`), `ELECTROCO_HMAC_KEY` (empty; required if `v2`)
   - `AQUACO_URL` (`http://localhost:8080/mock/aquaco`)
   - `TOPUPNET_URL` (`http://localhost:8080/mock/topupnet`), `TOPUPNET_CALLBACK_URL` (`http://localhost:8080/api/v1/callbacks/topupnet`)
@@ -142,15 +145,15 @@ Ensure PostgreSQL and Kafka are running (for example via `docker compose up -d p
 | Group | Base Paths | Required Role / Access |
 |:------|:-----------|:-----------------------|
 | Authentication | `/api/v1/auth/register`, `/api/v1/auth/login` | Public (`permitAll`) |
-| Accounts & Admin Accounts | `/api/v1/accounts/me`; `/api/v1/admin/accounts/{userId}/*` | Authenticated; `SUPPORT` or `ADMIN` (`block`/`unblock` require `SUPPORT` only) |
+| Accounts & Admin Accounts | `/api/v1/accounts/me`, `/api/v1/accounts/customers`; `/api/v1/admin/accounts`, `/api/v1/admin/accounts/{userId}/*` | Authenticated (`me`); `AGENT`/`SUPPORT`/`ADMIN` (`customers`); `ADMIN` (`POST /admin/accounts` staff provisioning); `SUPPORT`/`ADMIN` (`GET /admin/accounts*`, `verification-upgrade`, `activate`, `deactivate`); `SUPPORT` only (`block`, `unblock`) |
 | Wallets & Top-Ups | `/api/v1/wallets/me*`, `/api/v1/wallets/{userId}*`, `/api/v1/wallets/top-ups` | Authenticated; `{userId}` requires owner or `SUPPORT`/`ADMIN`; top-ups allow `CUSTOMER` (`CARD_SIMULATED`) or `AGENT` (`AGENT_CASH`) |
 | Biller Catalog | `/api/v1/billers/**`; `/api/v1/admin/billers/**` | Authenticated (`billers/**`); `ADMIN` (`admin/billers/**`) |
 | Admin Runtime Config & Dashboard | `/api/v1/admin/config/fees`, `/api/v1/admin/config/promotions*`, `/api/v1/admin/config/fraud-limits`, `/api/v1/admin/dashboard/daily-totals` | `ADMIN` |
-| Payments & Refunds | `/api/v1/payments/**` | Authenticated (`inquiries`); `CUSTOMER`/`AGENT` (`POST /payments`); payer or `SUPPORT`/`ADMIN` (`GET /{reference}`); `CUSTOMER` payer (`refund-requests`); `SUPPORT` (`refund-approve`, `refund-reject`) |
+| Payments & Refunds | `/api/v1/payments`, `/api/v1/payments/**` | Authenticated (`inquiries`); `GET /api/v1/payments` (paginated multi-field search: own for `CUSTOMER`/`AGENT`, all for `SUPPORT`/`ADMIN`); `CUSTOMER`/`AGENT` (`POST /payments`); payer or `SUPPORT`/`ADMIN` (`GET /{reference}`); `CUSTOMER` payer (`refund-requests`); `SUPPORT` (`refund-approve`, `refund-reject`) |
 | Notifications | `/api/v1/notifications` | Authenticated |
 | Reconciliation | `/api/v1/reconciliation/reports*` | `POST` requires `SUPPORT`, `ADMIN`, or `SYSTEM_ACTOR_ID`; `GET` requires authenticated JWT |
 | Direct Biller & Webhooks | `/api/v1/callbacks/topupnet`; `/api/v1/inquiries`, `/biller-payments*`, `/netco/*` | `permitAll` (TopUpNet callback); Authenticated (direct integration endpoints) |
-| Mock Billers (Dev/Test) | `/mock/**` | `permitAll` when `ledgerlock.mock.enabled=true` (disabled by default) |
+| Mock Billers (Dev/Test) | `/mock/**` | `permitAll` when `ledgerlock.mock.enabled=true` (default `true` in `application.yaml`; set `MOCK_BILLERS=false` in production) |
 
 ---
 
@@ -229,6 +232,8 @@ docker inspect --format='{{.State.Health.Status}}' ledger-lock-backend
   - [ADR-005: Kafka Event-Driven Notifications and Reconciliation](./docs/adr/ADR-005-kafka-event-driven-notifications-and-reconciliation.md)
   - [AI Review Lessons](./docs/ai-review-lessons.md)
 - **Testing, Performance & Governance:**
+  - [Phase 2 Final Report (`docs/final-report.md`)](./docs/final-report.md)
+  - [Final Project Report (`docs/final-report/LedgerLock_Final_Report.md`)](./docs/final-report/LedgerLock_Final_Report.md)
   - [Wallet & Accounts Testing Matrix (`docs/testing-wallet.md`)](./docs/testing-wallet.md)
   - [Performance Test Suite & Results (`docs/performance-results.md`)](./docs/performance-results.md)
   - [AI Prompt Log (`docs/prompt-log.md`)](./docs/prompt-log.md)

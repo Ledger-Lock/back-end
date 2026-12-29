@@ -39,7 +39,7 @@ springdoc:
 ledgerlock:
   openapi:
     title: LedgerLock API
-    version: v1
+    version: 1.0.0
     description: Digital wallet and utility bill-payment backend platform implementing the PayLink specification.
     production-server-url: ${OPENAPI_SERVER_URL:https://ledger-lock-api.eyadsharkawy.tech}
   fees:
