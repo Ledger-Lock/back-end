@@ -16,8 +16,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
-import tech.eyadsharkawy.ledgerlock.TestAuth;
-import tech.eyadsharkawy.ledgerlock.TestcontainersConfiguration;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestAuth;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestcontainersConfiguration;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest

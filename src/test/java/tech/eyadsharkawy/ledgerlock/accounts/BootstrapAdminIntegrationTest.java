@@ -1,4 +1,4 @@
-package tech.eyadsharkawy.ledgerlock;
+package tech.eyadsharkawy.ledgerlock.accounts;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -16,9 +16,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import tech.eyadsharkawy.ledgerlock.accounts.AccountProfile;
-import tech.eyadsharkawy.ledgerlock.accounts.AccountsService;
 import tech.eyadsharkawy.ledgerlock.security.SecurityActorProvider;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestcontainersConfiguration;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest

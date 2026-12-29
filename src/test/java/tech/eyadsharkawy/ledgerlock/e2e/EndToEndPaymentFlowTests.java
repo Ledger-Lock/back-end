@@ -1,4 +1,4 @@
-package tech.eyadsharkawy.ledgerlock;
+package tech.eyadsharkawy.ledgerlock.e2e;
 
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.hasSize;
@@ -43,6 +43,8 @@ import tech.eyadsharkawy.ledgerlock.notifications.NotificationService;
 import tech.eyadsharkawy.ledgerlock.notifications.NotificationStatus;
 import tech.eyadsharkawy.ledgerlock.notifications.SimulatedSmsDispatcher;
 import tech.eyadsharkawy.ledgerlock.payment.UnknownPaymentRetryScheduler;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestAuth;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestcontainersConfiguration;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(

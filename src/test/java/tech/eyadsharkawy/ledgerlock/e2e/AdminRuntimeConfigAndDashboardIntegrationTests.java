@@ -1,4 +1,4 @@
-package tech.eyadsharkawy.ledgerlock;
+package tech.eyadsharkawy.ledgerlock.e2e;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -19,6 +19,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tech.eyadsharkawy.ledgerlock.security.SecurityActorProvider;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestAuth;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestcontainersConfiguration;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 

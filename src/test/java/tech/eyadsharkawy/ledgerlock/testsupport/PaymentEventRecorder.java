@@ -1,4 +1,4 @@
-package tech.eyadsharkawy.ledgerlock;
+package tech.eyadsharkawy.ledgerlock.testsupport;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;

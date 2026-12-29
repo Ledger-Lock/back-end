@@ -1,4 +1,4 @@
-package tech.eyadsharkawy.ledgerlock;
+package tech.eyadsharkawy.ledgerlock.e2e;
 
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.hasSize;
@@ -34,6 +34,8 @@ import tech.eyadsharkawy.ledgerlock.payment.PaymentExecutionResult;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentExecutionService;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentRequest;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestAuth;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestcontainersConfiguration;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(

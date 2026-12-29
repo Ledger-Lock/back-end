@@ -1,4 +1,4 @@
-package tech.eyadsharkawy.ledgerlock;
+package tech.eyadsharkawy.ledgerlock.security;
 
 import static org.hamcrest.Matchers.greaterThan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,8 +23,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import tech.eyadsharkawy.ledgerlock.accounts.AccountRole;
 import tech.eyadsharkawy.ledgerlock.accounts.AccountsService;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
-import tech.eyadsharkawy.ledgerlock.security.JwtTokenService;
-import tech.eyadsharkawy.ledgerlock.security.SecurityActorProvider;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestcontainersConfiguration;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 

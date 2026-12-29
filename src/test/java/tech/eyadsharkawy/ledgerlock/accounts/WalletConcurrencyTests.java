@@ -1,4 +1,4 @@
-package tech.eyadsharkawy.ledgerlock;
+package tech.eyadsharkawy.ledgerlock.accounts;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -25,12 +25,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
-import tech.eyadsharkawy.ledgerlock.accounts.AccountRole;
-import tech.eyadsharkawy.ledgerlock.accounts.AccountsService;
-import tech.eyadsharkawy.ledgerlock.accounts.TopUpMethod;
-import tech.eyadsharkawy.ledgerlock.accounts.WalletSnapshot;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.InsufficientFundsException;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
+import tech.eyadsharkawy.ledgerlock.testsupport.LedgerInvariantVerifier;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestcontainersConfiguration;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest

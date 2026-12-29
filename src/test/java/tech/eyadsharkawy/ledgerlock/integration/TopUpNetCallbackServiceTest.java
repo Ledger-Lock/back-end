@@ -8,13 +8,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import tech.eyadsharkawy.ledgerlock.TestcontainersConfiguration;
 import tech.eyadsharkawy.ledgerlock.catalog.BillerValidationException;
 import tech.eyadsharkawy.ledgerlock.integration.BillerContract.BillerPaymentStatus;
 import tech.eyadsharkawy.ledgerlock.integration.topupnet.TopUpNetCallback;
 import tech.eyadsharkawy.ledgerlock.integration.topupnet.TopUpNetCallbackService;
 import tech.eyadsharkawy.ledgerlock.integration.topupnet.TopUpNetCallbackService.CallbackRecord;
 import tech.eyadsharkawy.ledgerlock.integration.topupnet.TopUpNetCallbackService.Outcome;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestcontainersConfiguration;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest

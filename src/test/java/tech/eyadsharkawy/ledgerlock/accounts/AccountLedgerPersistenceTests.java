@@ -1,4 +1,4 @@
-package tech.eyadsharkawy.ledgerlock;
+package tech.eyadsharkawy.ledgerlock.accounts;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -28,16 +28,12 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
-import tech.eyadsharkawy.ledgerlock.accounts.AccountProfile;
-import tech.eyadsharkawy.ledgerlock.accounts.AccountRole;
-import tech.eyadsharkawy.ledgerlock.accounts.AccountsService;
-import tech.eyadsharkawy.ledgerlock.accounts.DuplicateAccountException;
-import tech.eyadsharkawy.ledgerlock.accounts.WalletSnapshot;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.InsufficientFundsException;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.LedgerEntry;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.LedgerEntryType;
 import tech.eyadsharkawy.ledgerlock.accounts.domain.VerificationLevel;
 import tech.eyadsharkawy.ledgerlock.security.SecurityActorProvider;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestcontainersConfiguration;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
