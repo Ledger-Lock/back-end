@@ -11,8 +11,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
-import tech.eyadsharkawy.ledgerlock.TestcontainersConfiguration;
 import tech.eyadsharkawy.ledgerlock.integration.mock.MockBillerControl;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestcontainersConfiguration;
 
 /** Base integration test starting the full app and built-in mock billers on a dynamic port. */
 @Import(TestcontainersConfiguration.class)

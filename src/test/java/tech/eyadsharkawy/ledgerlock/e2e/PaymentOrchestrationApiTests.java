@@ -1,4 +1,4 @@
-package tech.eyadsharkawy.ledgerlock;
+package tech.eyadsharkawy.ledgerlock.e2e;
 
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
@@ -34,6 +34,8 @@ import tech.eyadsharkawy.ledgerlock.integration.BillerContract.BillerPaymentStat
 import tech.eyadsharkawy.ledgerlock.integration.mock.MockBillerControl.Behavior;
 import tech.eyadsharkawy.ledgerlock.payment.UnknownPaymentRetryScheduler;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestAuth;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestcontainersConfiguration;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 

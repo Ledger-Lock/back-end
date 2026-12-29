@@ -1,4 +1,4 @@
-package tech.eyadsharkawy.ledgerlock;
+package tech.eyadsharkawy.ledgerlock.e2e;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -45,6 +45,8 @@ import tech.eyadsharkawy.ledgerlock.payment.domain.InvalidPaymentTransitionExcep
 import tech.eyadsharkawy.ledgerlock.payment.domain.Payment;
 import tech.eyadsharkawy.ledgerlock.payment.domain.PaymentStatus;
 import tech.eyadsharkawy.ledgerlock.security.SecurityActorProvider;
+import tech.eyadsharkawy.ledgerlock.testsupport.PaymentEventRecorder;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestcontainersConfiguration;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest

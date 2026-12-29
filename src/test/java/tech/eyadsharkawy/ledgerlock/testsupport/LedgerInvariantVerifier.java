@@ -1,4 +1,4 @@
-package tech.eyadsharkawy.ledgerlock;
+package tech.eyadsharkawy.ledgerlock.testsupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -9,16 +9,19 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
+/** Shared test verifier asserting database wallet and ledger invariants. */
 @Component
-class LedgerInvariantVerifier {
+public class LedgerInvariantVerifier {
 
   private final JdbcTemplate jdbcTemplate;
 
-  LedgerInvariantVerifier(JdbcTemplate jdbcTemplate) {
+  /** Creates a verifier backed by {@link JdbcTemplate}. */
+  public LedgerInvariantVerifier(JdbcTemplate jdbcTemplate) {
     this.jdbcTemplate = jdbcTemplate;
   }
 
-  void verifyAll(Collection<UUID> userIds) {
+  /** Verifies global ledger invariants and per-wallet balances for all provided users. */
+  public void verifyAll(Collection<UUID> userIds) {
     verifyGlobalInvariants();
     for (UUID userId : userIds) {
       UUID walletId =
@@ -29,7 +32,8 @@ class LedgerInvariantVerifier {
     }
   }
 
-  void verifyGlobalInvariants() {
+  /** Verifies global non-negative, balance-sum, and single-capture invariants. */
+  public void verifyGlobalInvariants() {
     Map<String, Object> result =
         jdbcTemplate.queryForMap(
             """
@@ -80,7 +84,8 @@ class LedgerInvariantVerifier {
     assertThat(((Number) result.get("duplicate_capture_count")).longValue()).isZero();
   }
 
-  void verifyWallet(UUID walletId) {
+  /** Verifies balance-to-ledger and audit-log invariants for a single wallet. */
+  public void verifyWallet(UUID walletId) {
     BigDecimal walletAvailable =
         jdbcTemplate.queryForObject(
             "SELECT available_balance FROM wallets WHERE id = ?", BigDecimal.class, walletId);

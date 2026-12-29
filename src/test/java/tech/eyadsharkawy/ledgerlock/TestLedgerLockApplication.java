@@ -1,6 +1,7 @@
 package tech.eyadsharkawy.ledgerlock;
 
 import org.springframework.boot.SpringApplication;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestcontainersConfiguration;
 
 public class TestLedgerLockApplication {
 

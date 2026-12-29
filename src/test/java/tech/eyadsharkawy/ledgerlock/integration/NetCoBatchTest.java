@@ -14,11 +14,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import tech.eyadsharkawy.ledgerlock.TestcontainersConfiguration;
 import tech.eyadsharkawy.ledgerlock.integration.BillerContract.BillerPaymentRequest;
 import tech.eyadsharkawy.ledgerlock.integration.BillerContract.BillerPaymentResult;
 import tech.eyadsharkawy.ledgerlock.integration.BillerContract.BillerPaymentStatus;
 import tech.eyadsharkawy.ledgerlock.integration.netco.NetCoBatchService;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestcontainersConfiguration;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest

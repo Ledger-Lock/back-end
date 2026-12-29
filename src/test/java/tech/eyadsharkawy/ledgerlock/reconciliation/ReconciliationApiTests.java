@@ -1,4 +1,4 @@
-package tech.eyadsharkawy.ledgerlock;
+package tech.eyadsharkawy.ledgerlock.reconciliation;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,6 +29,8 @@ import tech.eyadsharkawy.ledgerlock.fees.ServiceCategory;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentExecutionResult;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentExecutionService;
 import tech.eyadsharkawy.ledgerlock.payment.PaymentRequest;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestAuth;
+import tech.eyadsharkawy.ledgerlock.testsupport.TestcontainersConfiguration;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
